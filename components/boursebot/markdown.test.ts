@@ -30,6 +30,13 @@ describe("markdown BourseBot", () => {
     expect(blocks[2]).toMatchObject({ lines: [[{ kind: "strong", text: "Titre" }]] });
   });
 
+  it("listes numérotées (classements), distinctes des puces", () => {
+    const blocks = parseMarkdown("Critères : score ≥ 60\n1. [Sonatel](/actions/SNTS) — **72/100**\n2. Orange\n- note");
+    expect(blocks.map((b) => b.kind)).toEqual(["p", "ol", "ul"]);
+    expect(blocks[1]).toMatchObject({ kind: "ol", start: 1 });
+    expect((blocks[1] as { items: unknown[] }).items).toHaveLength(2);
+  });
+
   it("ne traite pas le HTML", () => {
     expect(parseInline("<img src=x onerror=alert(1)>")).toEqual([{ kind: "text", text: "<img src=x onerror=alert(1)>" }]);
   });

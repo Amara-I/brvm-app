@@ -4,6 +4,171 @@ import type { Viewer } from "@/lib/entitlements/viewer";
 import type { Locale } from "@/lib/i18n/config";
 import type { SiteSearchDocument } from "@/lib/search/types";
 import type { BourseBotDeps, DividendEventRow, LexiconHit, MarketOverviewRaw, NewsRow } from "./tools";
+import type { Exchange, ScreenRow, ScreenUniverse, SignalLabel } from "./screen";
+import type { ValuationSource } from "./valuation";
+
+const YEAR_MS = 365 * 24 * 3600 * 1000;
+
+function finiteOrNull(value: unknown): number | null {
+  if (value == null || value === "" || value === "N/D") return null;
+  const n = typeof value === "number" ? value : Number(String(value).replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Performance sur 1 an d'une série de clôtures (null si l'historique ne couvre pas l'année). */
+export function perfOneYear(closes: ReadonlyArray<{ time: string; value: number }> | undefined): number | null {
+  if (!closes || closes.length < 2) return null;
+  const last = closes[closes.length - 1]!;
+  const target = Date.parse(`${last.time.slice(0, 10)}T00:00:00Z`) - YEAR_MS;
+  if (!Number.isFinite(target)) return null;
+  let start: { time: string; value: number } | null = null;
+  for (const point of closes) {
+    const t = Date.parse(`${point.time.slice(0, 10)}T00:00:00Z`);
+    if (t <= target && point.value > 0) start = point;
+    if (t > target) break;
+  }
+  // Tolérance : le premier point doit tomber à moins de 15 jours de la date visée.
+  if (!start || target - Date.parse(`${start.time.slice(0, 10)}T00:00:00Z`) > 15 * 24 * 3600 * 1000) return null;
+  return last.value > 0 ? ((last.value - start.value) / start.value) * 100 : null;
+}
+
+async function brvmUniverse(): Promise<ScreenUniverse> {
+  const [{ getCompaniesFullDataset }, spark, { allCompaniesWithMetrics }, { dataSourceLabel }] = await Promise.all([
+    import("@/lib/api/companies-full-dataset"),
+    import("@/lib/api/market-spark-series"),
+    import("@/lib/calc/market-summary-stats"),
+    import("@/lib/api/data-source-label"),
+  ]);
+  const [dataset, closes, dayChanges] = await Promise.all([
+    getCompaniesFullDataset(),
+    spark.getMarketSparkSeriesByTicker().catch(() => ({}) as Record<string, Array<{ time: string; value: number }>>),
+    spark.getMarketDayChangeByTicker().catch(() => ({}) as Record<string, number | null>),
+  ]);
+  let asOf: string | null = null;
+  const rows: ScreenRow[] = allCompaniesWithMetrics(dataset, closes).map(({ co, metrics }) => {
+    const series = closes[co.ticker];
+    const lastClose = series && series.length > 0 ? series[series.length - 1]! : null;
+    const sessionDate = (lastClose?.time ?? co.priceAsOf ?? null)?.slice(0, 10) ?? null;
+    if (sessionDate && (!asOf || sessionDate > asOf)) asOf = sessionDate;
+    const price = metrics.currentPrice > 0 ? metrics.currentPrice : null;
+    return {
+      ticker: co.ticker,
+      name: co.name,
+      exchange: "BRVM",
+      sector: co.sector || null,
+      country: co.country || null,
+      price,
+      dayChangePercent: finiteOrNull(dayChanges[co.ticker]),
+      perf1yPercent: perfOneYear(series),
+      perf5yPercent: finiteOrNull(metrics.perf5Percent),
+      perf3mPercent: null,
+      marketCapBn: co.mktcap > 0 ? co.mktcap : null,
+      yieldPercent: price != null ? finiteOrNull(metrics.dividendYieldPercent) : null,
+      per: co.per > 0 ? co.per : null,
+      pbr: co.pbRatio != null && co.pbRatio > 0 ? co.pbRatio : null,
+      roePercent: co.roe,
+      score: Number.isFinite(metrics.score) ? metrics.score : null,
+      signal: (metrics.signal?.label as SignalLabel | undefined) ?? null,
+      signalConfidence: metrics.confidence ?? null,
+      signalStage: metrics.signalStage ?? null,
+      horizons: metrics.horizonScores ?? null,
+      policies: null,
+      hasFundamentals: co.per > 0 || co.roe != null || co.netMargin != null,
+      sessionDate,
+      source: co.dataSource ? dataSourceLabel(co.dataSource) : null,
+    };
+  });
+  return { exchange: "BRVM", rows, asOf };
+}
+
+async function ngxUniverse(): Promise<ScreenUniverse> {
+  const [{ loadNgxScreener }, { loadNgxOverview }] = await Promise.all([
+    import("@/lib/markets/ngx-screener"),
+    import("@/lib/markets/ngx-browse"),
+  ]);
+  const [screener, overview] = await Promise.all([loadNgxScreener(), loadNgxOverview().catch(() => null)]);
+  const shares = new Map((overview?.shares ?? []).map((s) => [s.ticker, s] as const));
+  const rows: ScreenRow[] = screener.rows.map((r) => {
+    const share = shares.get(r.ticker);
+    return {
+      ticker: r.ticker,
+      name: r.name,
+      exchange: "NGX",
+      sector: r.sectorName || null,
+      country: null,
+      price: r.close ?? share?.close ?? null,
+      dayChangePercent: share?.changePercent ?? null,
+      perf1yPercent: r.return1yPercent,
+      perf5yPercent: null,
+      perf3mPercent: r.return3mPercent,
+      marketCapBn: r.marketCapBn,
+      yieldPercent: r.yieldPercent,
+      per: r.per,
+      pbr: r.pbr,
+      roePercent: r.roePercent,
+      score: r.overall,
+      signal: (r.technical?.signal.label as SignalLabel | undefined) ?? null,
+      signalConfidence: r.technical?.confidence ?? null,
+      signalStage: r.technical?.stage ?? null,
+      horizons: null,
+      policies: r.policies,
+      hasFundamentals: r.hasFundamentals,
+      sessionDate: share?.sessionDate ?? overview?.sessionDate ?? null,
+      source: share?.sourceLabel ?? null,
+    };
+  });
+  return { exchange: "NGX", rows, asOf: overview?.sessionDate ?? screener.asOf ?? null };
+}
+
+async function screenUniverse(exchange: Exchange): Promise<ScreenUniverse> {
+  return exchange === "NGX" ? ngxUniverse() : brvmUniverse();
+}
+
+async function loadValuation(ticker: string, exchange: Exchange): Promise<ValuationSource | null> {
+  if (exchange === "NGX") {
+    const { loadNgxSheet } = await import("@/lib/markets/ngx-sheet");
+    const data = await loadNgxSheet(ticker);
+    if (!data) return null;
+    return {
+      ticker: data.page.ticker,
+      name: data.page.name,
+      exchange: "NGX",
+      price: data.model.header.close,
+      sessionDate: data.model.header.sessionDate,
+      analysis: data.fundamental,
+    };
+  }
+  const [{ getCompanySheetPayload }, { analysisFromSheet }] = await Promise.all([
+    import("@/lib/api/company-sheet-dataset"),
+    import("@/lib/fundamental/brvm-analysis"),
+  ]);
+  const payload = await getCompanySheetPayload(ticker);
+  if (!payload) return null;
+  const last = payload.series[payload.series.length - 1];
+  const close = last && last.value > 0 ? last.value : payload.metrics.currentPrice > 0 ? payload.metrics.currentPrice : null;
+  const sessionDate = payload.sessionDate ?? last?.time?.slice(0, 10) ?? null;
+  const today = sessionDate && /^\d{4}-\d{2}-\d{2}/.test(sessionDate) ? sessionDate.slice(0, 10) : new Date().toISOString().slice(0, 10);
+  const analysis = analysisFromSheet(
+    {
+      company: payload.company,
+      peers: payload.peers,
+      incomeStatement: payload.incomeStatement,
+      dividendSchedule: payload.dividendSchedule,
+      outlook: payload.outlook,
+      series: payload.series,
+      ratioHistory: payload.ratioHistory,
+      description: payload.description,
+      isin: payload.isin,
+      listedSince: payload.listedSince,
+      profileMeta: payload.profileMeta,
+      sessionDate,
+      splitAdjusted: payload.splitMarkers.length > 0,
+    },
+    close,
+    today
+  );
+  return { ticker: payload.company.ticker, name: payload.company.name, exchange: "BRVM", price: close, sessionDate, analysis };
+}
 
 async function marketOverview(exchange: "BRVM" | "NGX"): Promise<MarketOverviewRaw> {
   const [{ loadRecentIndexLevels }, { prisma }] = await Promise.all([
@@ -106,6 +271,8 @@ export async function loadLexiconDeps() {
 /** Dépendances réelles (base + caches serveur existants). */
 export async function createDefaultBourseBotDeps(): Promise<BourseBotDeps> {
   const [{ searchSite }, lexicon] = await Promise.all([import("@/lib/search/match"), loadLexiconDeps()]);
+  // Une requête de chat peut appeler plusieurs outils sur la même place : univers calculé une seule fois.
+  const universes = new Map<Exchange, Promise<ScreenUniverse>>();
   return {
     async searchCatalog() {
       const { getSiteSearchCatalog } = await import("@/lib/search/catalog");
@@ -126,5 +293,15 @@ export async function createDefaultBourseBotDeps(): Promise<BourseBotDeps> {
     latestNews,
     dividendEvents,
     lexicon,
+    screenUniverse(exchange) {
+      let pending = universes.get(exchange);
+      if (!pending) {
+        pending = screenUniverse(exchange);
+        pending.catch(() => universes.delete(exchange));
+        universes.set(exchange, pending);
+      }
+      return pending;
+    },
+    loadValuation,
   };
 }

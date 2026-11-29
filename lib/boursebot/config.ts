@@ -18,8 +18,9 @@ export const BOURSEBOT_LIMITS = {
   /** Nombre max de messages acceptés dans une requête (au-delà : 400). */
   maxMessagesAccepted: 40,
   /** Étapes max (appels d'outils + réponse finale). */
-  maxSteps: 5,
-  maxOutputTokens: 700,
+  maxSteps: 6,
+  /** Par étape : laisse la place à un classement de 8 à 10 titres en tableau ou en puces. */
+  maxOutputTokens: 1200,
   temperature: 0.2,
   /** Délai total d'une réponse. */
   timeoutMs: 45_000,

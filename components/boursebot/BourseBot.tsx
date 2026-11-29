@@ -7,6 +7,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type K
 import { usePathname } from "next/navigation";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { BOURSEBOT_LIMITS } from "@/lib/boursebot/config";
+import { BOURSEBOT_TOOL_MARK, stripToolMarks } from "@/lib/boursebot/stream";
 import BourseBotMarkdown from "./BourseBotMarkdown";
 import styles from "./BourseBot.module.css";
 
@@ -19,7 +20,7 @@ interface Msg {
   local?: boolean;
 }
 
-const CHIP_KEYS = ["score", "highYield", "sell", "forecast"] as const;
+const CHIP_KEYS = ["score", "highYield", "topSignals", "compare"] as const;
 
 function BotIcon({ size = 22 }: { size?: number }) {
   return (
@@ -41,6 +42,8 @@ export default function BourseBot() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
+  /** Le serveur consulte les données de la plateforme (appel d'outil en cours). */
+  const [analysing, setAnalysing] = useState(false);
   const nextId = useRef(1);
   const abortRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -116,18 +119,23 @@ export default function BourseBot() {
           const { done, value } = await reader.read();
           if (done) break;
           acc += decoder.decode(value, { stream: true });
-          const snapshot = acc;
+          if (acc.includes(BOURSEBOT_TOOL_MARK)) setAnalysing(true);
+          const snapshot = stripToolMarks(acc);
+          // Rien à afficher tant que seul le marqueur « analyse » est arrivé.
+          if (!snapshot) continue;
+          setAnalysing(false);
           setMessages((prev) => {
             const others = prev.filter((m) => m.id !== botId);
             return [...others, { id: botId, role: "assistant", content: snapshot }];
           });
         }
         acc += decoder.decode();
-        if (!acc.trim()) fail("unavailable");
+        if (!stripToolMarks(acc).trim()) fail("unavailable");
       } catch (error) {
         if ((error as { name?: string })?.name !== "AbortError") fail("unavailable");
       } finally {
         setPending(false);
+        setAnalysing(false);
         abortRef.current = null;
       }
     },
@@ -150,6 +158,7 @@ export default function BourseBot() {
     abortRef.current?.abort();
     setMessages([]);
     setPending(false);
+    setAnalysing(false);
     inputRef.current?.focus();
   };
 
@@ -222,7 +231,11 @@ export default function BourseBot() {
                   <i />
                   <i />
                 </span>
-                <span className={styles.srOnly}>{t("boursebot.thinking")}</span>
+                {analysing ? (
+                  <span className={styles.analysing}>{t("boursebot.analysing")}</span>
+                ) : (
+                  <span className={styles.srOnly}>{t("boursebot.thinking")}</span>
+                )}
               </div>
             ) : null}
           </div>
