@@ -206,7 +206,8 @@ describe("instructions système", () => {
     expect(p).toContain("VISITEUR");
     expect(p).toContain("≥ 65/100");
     expect(p).toContain("/inscription");
-    expect(p).toMatch(/réponds en anglais/);
+    expect(p).toMatch(/langue du dernier message/);
+    expect(p).toMatch(/anglais par défaut/);
   });
 
   it("date du jour à Paris", () => {
