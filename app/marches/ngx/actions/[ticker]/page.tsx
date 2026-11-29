@@ -24,6 +24,9 @@ import SignalBadge from "@/components/ui/SignalBadge";
 import ScoreBadge from "@/components/ui/ScoreBadge";
 import ConfidenceDot from "@/components/ui/ConfidenceDot";
 import ScoreSignalLegend from "@/components/ui/ScoreSignalLegend";
+import CompanyProjectionPanel from "@/components/actions/CompanyProjectionPanel";
+import CompanyComparisonPanel from "@/components/actions/CompanyComparisonPanel";
+import { patchFromAnalysis } from "@/lib/technical-analysis/apply-signal";
 import { getPreferredPortfolioType } from "@/lib/auth/preferred-portfolio-type";
 
 export const dynamic = "force-dynamic";
@@ -48,7 +51,7 @@ export default async function NgxCompanyPage({ params }: { params: { ticker: str
   ]);
   if (!raw) notFound();
   const data = presentNgxSheetData(raw, viewer);
-  const { page: company, model, fundamental, technical, yearPrices } = data;
+  const { page: company, model, fundamental, technical, yearPrices, comparison } = data;
   const preferredPortfolioType = viewer.userId ? preference ?? null : null;
   const score = model.score.overall;
   const signal = !viewer.gated && technical.barsUsed > 0 ? technical.signal : null;
@@ -190,6 +193,31 @@ export default async function NgxCompanyPage({ params }: { params: { ticker: str
               ) : (
                 <p className={styles.note}>{t("ngx.company.chartEmpty")}</p>
               ),
+            projection: viewer.gated ? (
+              <LockedTeaser body={t("entitlements.projection")} callbackUrl={`/marches/ngx/actions/${company.ticker}`} />
+            ) : (
+              <CompanyProjectionPanel
+                company={comparison.company}
+                years={comparison.years}
+                metrics={comparison.metrics}
+                market="NGX"
+              />
+            ),
+            comparison: viewer.gated ? (
+              <LockedTeaser body={t("entitlements.comparison")} callbackUrl={`/marches/ngx/actions/${company.ticker}`} />
+            ) : (
+              <CompanyComparisonPanel
+                company={comparison.company}
+                companies={comparison.peers}
+                years={comparison.years}
+                signalPatches={
+                  !viewer.gated && technical.barsUsed > 0
+                    ? { [company.ticker]: patchFromAnalysis(technical, score ?? comparison.metrics.score) }
+                    : undefined
+                }
+                market="NGX"
+              />
+            ),
           }}
         />
         </div>

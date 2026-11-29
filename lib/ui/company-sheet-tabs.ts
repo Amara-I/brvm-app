@@ -82,16 +82,17 @@ export function sheetTabFromHash(hash: string | undefined | null): CompanySheetT
 // ───────────── Fiche NGX (`/marches/ngx/actions/[ticker]`) ─────────────
 
 /**
- * Même structure que la fiche BRVM : Vue d'ensemble, Analyse fondamentale,
- * Analyse Graphique. Projection future et Comparaison restent propres à la BRVM
- * (elles reposent sur le jeu de données BRVM) : leurs identifiants ouvrent Vue d'ensemble.
+ * Même structure et mêmes identifiants que la fiche BRVM : Vue d'ensemble,
+ * Analyse fondamentale, Analyse Graphique, Projection future, Comparaison.
  */
-export type NgxSheetTabKey = "overview" | "fundamental" | "charts";
+export type NgxSheetTabKey = "overview" | "fundamental" | "charts" | "projection" | "comparison";
 
 export const NGX_SHEET_TABS: Array<{ key: NgxSheetTabKey; label: string }> = [
   { key: "overview", label: "Vue d'ensemble" },
   { key: "fundamental", label: "Analyse fondamentale" },
   { key: "charts", label: "Analyse Graphique" },
+  { key: "projection", label: "🔮 Projection future" },
+  { key: "comparison", label: "⚖️ Comparaison" },
 ];
 
 const NGX_LIVE = new Set<string>(NGX_SHEET_TABS.map((tab) => tab.key));
@@ -115,7 +116,6 @@ function ngxKey(key: string): NgxSheetTabKey | null {
   if (FUNDAMENTAL_ALIASES.has(key)) return "fundamental";
   if (Object.prototype.hasOwnProperty.call(NGX_LEGACY_ANCHORS, key)) return NGX_LEGACY_ANCHORS[key]!;
   if (Object.prototype.hasOwnProperty.call(LEGACY_SHEET_TABS, key)) return "overview";
-  if (key === "projection" || key === "comparison") return "overview";
   return null;
 }
 

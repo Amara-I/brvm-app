@@ -400,6 +400,7 @@ export const company = {
     estDiv: "Div. estimé",
     disclaimer:
       "⚠️ Projections basées sur la régression linéaire des données historiques. Non garanties. Scénarios ±15% par rapport à la tendance centrale.",
+    currencyNgn: "Montants en nairas (NGN).",
   },
   comparison: {
     select: "Sélectionner jusqu'à 3 actions à comparer",
@@ -411,6 +412,7 @@ export const company = {
     compared: "Métriques comparées",
     indicator: "Indicateur",
     price: "Cours actuel (FCFA)",
+    priceNgn: "Cours actuel (NGN)",
     score: "Score (/100)",
     signal: "Signal",
     perf5pct: "Perf. 5 ans (%)",
@@ -422,6 +424,7 @@ export const company = {
     riskVol: "Risque (volatilité)",
     mktcap: "Cap. boursière",
     mktcapValue: "{value} Mds",
+    mktcapValueNgn: "{value} Mds ₦",
     perf5: "Perf. 5 ans",
     divYield: "Rend. div.",
     confidence: "Confiance",

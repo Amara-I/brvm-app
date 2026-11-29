@@ -397,6 +397,7 @@ export const company = {
     estDiv: "Est. dividend",
     disclaimer:
       "⚠️ Projections are based on a linear regression of historical data. They are not guaranteed. Scenarios are ±15% around the central trend.",
+    currencyNgn: "Amounts in naira (NGN).",
   },
   comparison: {
     select: "Select up to 3 stocks to compare",
@@ -408,6 +409,7 @@ export const company = {
     compared: "Compared metrics",
     indicator: "Indicator",
     price: "Current price (FCFA)",
+    priceNgn: "Current price (NGN)",
     score: "Score (/100)",
     signal: "Signal",
     perf5pct: "5-year perf. (%)",
@@ -419,6 +421,7 @@ export const company = {
     riskVol: "Risk (volatility)",
     mktcap: "Market cap",
     mktcapValue: "{value} bn",
+    mktcapValueNgn: "{value} bn ₦",
     perf5: "5-year perf.",
     divYield: "Div. yield",
     confidence: "Confidence",

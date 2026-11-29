@@ -87,6 +87,8 @@ export interface CompanyInput {
   profileMeta: unknown;
   /** Dernier cours officiel (₦). */
   close: number | null;
+  /** Couleur du graphe ; or par défaut si absente. */
+  color?: string | null;
   ratios: RatioRowLike[];
   dividends: DividendRowLike[];
 }

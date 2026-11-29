@@ -70,10 +70,10 @@ describe("sheetTabFromHash", () => {
 });
 
 describe("onglets de la fiche NGX", () => {
-  it("mêmes onglets que la BRVM, sans Projection ni Comparaison", async () => {
-    const { NGX_SHEET_TABS } = await import("./company-sheet-tabs");
-    expect(NGX_SHEET_TABS.map((t) => t.key)).toEqual(["overview", "fundamental", "charts"]);
-    expect(NGX_SHEET_TABS.map((t) => t.label)).toEqual(["Vue d'ensemble", "Analyse fondamentale", "Analyse Graphique"]);
+  it("mêmes onglets que la BRVM, Projection et Comparaison inclus", async () => {
+    const { NGX_SHEET_TABS, COMPANY_SHEET_TABS } = await import("./company-sheet-tabs");
+    expect(NGX_SHEET_TABS.map((t) => t.key)).toEqual(COMPANY_SHEET_TABS.map((t) => t.key));
+    expect(NGX_SHEET_TABS.map((t) => t.label)).toEqual(COMPANY_SHEET_TABS.map((t) => t.label));
   });
 
   it("anciennes ancres de la fiche NGX en une page", async () => {
@@ -84,7 +84,10 @@ describe("onglets de la fiche NGX", () => {
     expect(ngxSheetTabFromHash("#ngx-chart")).toBe("charts");
     expect(ngxSheetTabFromHash("#autre-ancre")).toBeNull();
     expect(normalizeNgxSheetTab("charts")).toBe("charts");
-    expect(normalizeNgxSheetTab("projection")).toBe("overview");
+    expect(normalizeNgxSheetTab("projection")).toBe("projection");
+    expect(normalizeNgxSheetTab("comparison")).toBe("comparison");
+    expect(ngxSheetTabFromHash("#projection")).toBe("projection");
+    expect(ngxSheetTabFromHash("#comparison")).toBe("comparison");
     expect(normalizeNgxSheetTab("documents")).toBe("overview");
     expect(normalizeNgxSheetTab(undefined)).toBe("overview");
   });

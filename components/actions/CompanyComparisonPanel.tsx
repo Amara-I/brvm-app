@@ -74,11 +74,13 @@ export default function CompanyComparisonPanel({
   companies,
   years,
   signalPatches,
+  market = "BRVM",
 }: {
   company: CompanyFullDataset;
   companies: CompanyFullDataset[];
   years: number[];
   signalPatches?: Record<string, TechnicalSignalPatch>;
+  market?: "BRVM" | "NGX";
 }) {
   const { t, format, labels, locale } = useI18n();
   const nd = t("common.nd");
@@ -154,8 +156,8 @@ export default function CompanyComparisonPanel({
     }> = [
       {
         id: "price",
-        french: "Cours actuel (FCFA)",
-        label: t("company.comparison.price"),
+        french: market === "NGX" ? "Cours actuel (NGN)" : "Cours actuel (FCFA)",
+        label: t(market === "NGX" ? "company.comparison.priceNgn" : "company.comparison.price"),
         fn: (m) => format.number(m.currentPrice),
         c: C.text,
       },
@@ -226,12 +228,12 @@ export default function CompanyComparisonPanel({
         id: "mktcap",
         french: "Cap. boursière",
         label: t("company.comparison.mktcap"),
-        fn: (_m, co) =>
-          co.mktcap > 0
-            ? locale === "fr"
-              ? `${co.mktcap} Mds`
-              : t("company.comparison.mktcapValue", { value: format.number(co.mktcap) })
-            : nd,
+        fn: (_m, co) => {
+          if (!(co.mktcap > 0)) return nd;
+          if (market === "NGX") return t("company.comparison.mktcapValueNgn", { value: format.number(co.mktcap) });
+          if (locale === "fr") return `${co.mktcap} Mds`;
+          return t("company.comparison.mktcapValue", { value: format.number(co.mktcap) });
+        },
         c: C.gold,
       },
     ];
@@ -246,7 +248,7 @@ export default function CompanyComparisonPanel({
     });
     // fmtPerf / fmtRawPct follow locale, format and labels.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compSelected, companies, metricsByTicker, t, format, labels, locale, nd]);
+  }, [compSelected, companies, metricsByTicker, t, format, labels, locale, nd, market]);
 
   const colDefs = useMemo<ColumnFilterDef<MetricRow>[]>(() => {
     const defs: ColumnFilterDef<MetricRow>[] = [
@@ -367,7 +369,7 @@ export default function CompanyComparisonPanel({
                 gap: 6,
               }}
             >
-              <CompanyMark ticker={co.ticker} name={co.name} size={20} market="BRVM" />
+              <CompanyMark ticker={co.ticker} name={co.name} size={20} market={market} />
               <span aria-hidden="true">{co.countryFlag}</span> {co.ticker}
             </button>
           );
