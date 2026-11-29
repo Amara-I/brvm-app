@@ -131,6 +131,16 @@ function frDate(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
+/** Clé du libellé « Timing : … » ; « trop tard » distingue l'étirement à la hausse et à la baisse. */
+export function stageLabelKey(
+  signal: Pick<TechnicalAnalysis["signal"], "stage" | "extensionAtr">
+): "early" | "confirmed" | "extended" | "extendedDown" | null {
+  const stage = signal.stage ?? "none";
+  if (stage === "none") return null;
+  if (stage === "extended" && signal.extensionAtr != null && signal.extensionAtr < 0) return "extendedDown";
+  return stage;
+}
+
 /** Raisons de timing : déclencheur daté, stade précoce, ou « trop tard ». */
 export function timingReasons(signal: TechnicalAnalysis["signal"]): SignalReason[] {
   const out: SignalReason[] = [];
@@ -155,16 +165,28 @@ export function timingReasons(signal: TechnicalAnalysis["signal"]): SignalReason
     );
   } else if (signal.stage === "extended") {
     const atr = signal.extensionAtr == null ? null : Math.abs(signal.extensionAtr);
-    out.push(
-      reason(
-        "neutre",
-        "ta.extended",
-        atr == null
-          ? "Trop tard pour entrer : le cours a déjà bien avancé. On attend un repli vers la moyenne."
-          : `Trop tard pour entrer : le cours est déjà à ${atr.toLocaleString("fr-FR")} ATR de sa moyenne 20 séances. On attend un repli.`,
-        atr == null ? undefined : { atr }
-      )
-    );
+    if (signal.extensionAtr != null && signal.extensionAtr < 0) {
+      // Étirement à la baisse : c'est la vente qui arrive trop tard (cours déjà sous sa moyenne).
+      out.push(
+        reason(
+          "neutre",
+          "ta.extendedDown",
+          `Trop tard pour alléger : le cours est déjà à ${atr!.toLocaleString("fr-FR")} ATR sous sa moyenne 20 séances. On attend un rebond technique avant de vendre.`,
+          { atr: atr! }
+        )
+      );
+    } else {
+      out.push(
+        reason(
+          "neutre",
+          "ta.extended",
+          atr == null
+            ? "Trop tard pour entrer : le cours a déjà bien avancé. On attend un repli vers la moyenne."
+            : `Trop tard pour entrer : le cours est déjà à ${atr.toLocaleString("fr-FR")} ATR au-dessus de sa moyenne 20 séances. On attend un repli.`,
+          atr == null ? undefined : { atr }
+        )
+      );
+    }
   }
   return out;
 }

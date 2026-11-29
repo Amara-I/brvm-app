@@ -40,10 +40,13 @@ describe("loadNgxRowDetailUncached", () => {
 
   it("une seule ligne chart_series lue, détail complet et jamais tout l'historique", async () => {
     findFirst.mockResolvedValue({ points: compact, pointCount: compact.length, meta: { yearlyCloses, adjustmentFingerprint: "none" } });
+    findMany.mockResolvedValue([]);
     const d = await loadNgxRowDetailUncached("aaa");
     expect(findFirst).toHaveBeenCalledTimes(1);
     expect(findFirst.mock.calls[0][0].where).toMatchObject({ rangeKey: "1A", symbol: "AAA", exchange: "NGX" });
-    expect(findMany).not.toHaveBeenCalled();
+    // Au plus une lecture bornée : les séances postérieures au cache, jamais tout l'historique.
+    expect(findMany.mock.calls.length).toBeLessThanOrEqual(1);
+    for (const call of findMany.mock.calls) expect(call[0].where.date.gt).toBeInstanceOf(Date);
     expect(queryRaw).not.toHaveBeenCalled();
     expect(d).not.toBeNull();
     expect(d!.ticker).toBe("AAA");

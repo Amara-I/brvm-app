@@ -9,6 +9,7 @@ import { adjustSeries, adjustmentFingerprint } from "@/lib/corporate-actions/adj
 import { actionsByTicker } from "@/lib/corporate-actions/load";
 import { presentCompanyCloses } from "@/lib/corporate-actions/present-series";
 import { fromCompactPoints, type ChartSeriesMetaPayload } from "@/lib/charts/chart-series-cache";
+import { appendNewerCloses, loadNewerCanonicalCloses } from "@/lib/charts/append-newer-closes";
 import type { ChartClosePoint } from "@/lib/charts/indicators";
 import { PORTFOLIO_TYPE_IDS, type PortfolioTypeId } from "@/lib/portfolio-types/constants";
 import { buildNgxSheet, computeCompanyMetrics } from "@/lib/ngx/sheet-model";
@@ -96,6 +97,20 @@ async function loadSeries(
   for (const row of cachedSpark) {
     if (row.pointCount === 0) continue;
     spark.set(row.symbol, adjusted(row));
+  }
+  // Le cache 1A n'est reconstruit que par tranches : on complète avec les séances canoniques
+  // plus récentes pour que la note et le signal lisent les mêmes cours que la fiche.
+  const idByTicker = new Map(rows.map((r) => [r.ticker, r.id] as const));
+  const newer = await loadNewerCanonicalCloses(
+    prisma,
+    [...out.entries()].flatMap(([ticker, points]) => {
+      const companyId = idByTicker.get(ticker);
+      return companyId ? [{ companyId, ticker, lastDay: points[points.length - 1]?.time.slice(0, 10) ?? null }] : [];
+    })
+  ).catch(() => new Map<string, ChartClosePoint[]>());
+  for (const [ticker, raw] of newer) {
+    const points = out.get(ticker);
+    if (points) out.set(ticker, appendNewerCloses(points, raw, actions.get(ticker) ?? []));
   }
   // Sociétés cotées sans ligne de cache : série canonique récente, ajustée comme sur la fiche.
   const missing = rows.filter((r) => !out.has(r.ticker) && closes.get(r.ticker) != null);

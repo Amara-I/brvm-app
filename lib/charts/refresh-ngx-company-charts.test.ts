@@ -10,7 +10,7 @@ vi.mock("../corporate-actions/present-series", () => ({
   }),
 }));
 
-import { refreshChartSeries } from "./refresh-chart-series";
+import { orderOldestCacheFirst, refreshChartSeries } from "./refresh-chart-series";
 
 function fakeDb(opts: { cachePoints: number; days: number }) {
   const rows = Array.from({ length: opts.days }, (_, i) => {
@@ -79,5 +79,31 @@ describe("refreshChartSeries NGX : historique chargé après coup", () => {
     const tight = await refreshChartSeries({ exchange: "NGX", kinds: ["COMPANY"], timeBudgetMs: 1_000, ...quiet }, db);
     expect(tight.incomplete).toBe(true);
     expect(tight.nextSymbol).toBe("AAA");
+  });
+});
+
+describe("refreshChartSeries : caches les plus anciens d'abord", () => {
+  it("ordonne par date de cache puis par ticker", () => {
+    const last: Record<string, string> = { AAA: "2026-11-27", UCAP: "2026-11-20", ZENITHBANK: "2026-11-20", FCMB: "2026-11-26", NEW: "" };
+    const rows = ["AAA", "FCMB", "NEW", "UCAP", "ZENITHBANK"].map((symbol) => ({ symbol }));
+    expect(orderOldestCacheFirst(rows, (s) => last[s]!).map((r) => r.symbol)).toEqual([
+      "NEW",
+      "UCAP",
+      "ZENITHBANK",
+      "FCMB",
+      "AAA",
+    ]);
+  });
+
+  it("sans curseur, la tranche commence par le cache le plus en retard (plus de famine U–Z)", async () => {
+    const { db } = fakeDb({ cachePoints: 1, days: 400 });
+    const base = db as unknown as { chartSeries: { findMany: () => Promise<unknown[]> } };
+    base.chartSeries.findMany = async () => [
+      { symbol: "AAA", lastDate: new Date("2026-11-26T00:00:00.000Z"), meta: null, pointCount: 1 },
+      { symbol: "BBB", lastDate: new Date("2026-11-19T00:00:00.000Z"), meta: null, pointCount: 1 },
+    ];
+    const tight = await refreshChartSeries({ exchange: "NGX", kinds: ["COMPANY"], timeBudgetMs: 1_000, ...quiet }, db);
+    expect(tight.incomplete).toBe(true);
+    expect(tight.nextSymbol).toBe("BBB");
   });
 });

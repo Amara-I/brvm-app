@@ -485,7 +485,8 @@ async function keepStaleSymbols(
   kind: ChartSeriesKindCode,
   symbols: Array<{ id: string; symbol: string }>,
   actionsFor: (symbol: string) => AdjustmentAction[],
-  depthCheck = false
+  depthCheck = false,
+  oldestFirst = false
 ): Promise<Array<{ id: string; symbol: string }>> {
   if (symbols.length === 0) return symbols;
   const names = symbols.map((row) => row.symbol);
@@ -521,7 +522,7 @@ async function keepStaleSymbols(
     latest = new Map(rows.map((row) => [row.symbol, isoDate(row.last_date)]));
     days = new Map(rows.map((row) => [row.symbol, row.days]));
   }
-  return symbols.filter((row) => {
+  const stale = symbols.filter((row) => {
     const cache = cacheBySymbol.get(row.symbol);
     const meta = (cache?.meta ?? null) as ChartSeriesMetaPayload | null;
     return chartSeriesNeedsRebuild({
@@ -532,6 +533,27 @@ async function keepStaleSymbols(
       cachePoints: cache?.pointCount ?? null,
       canonicalDays: depthCheck ? (days.get(row.symbol) ?? null) : null,
     });
+  });
+  if (!oldestFirst) return stale;
+  const lastOf = (symbol: string) => {
+    const d = cacheBySymbol.get(symbol)?.lastDate;
+    return d ? isoDate(d) : "";
+  };
+  return orderOldestCacheFirst(stale, lastOf);
+}
+
+/**
+ * Ordre de reconstruction : caches les plus anciens d'abord, puis ordre alphabétique.
+ * Le cron NGX n'a que quelques secondes ; en ordre alphabétique pur, chaque nouvelle
+ * séance relançait la tranche A–E et les derniers tickers (U–Z) n'étaient jamais repris
+ * en semaine.
+ */
+export function orderOldestCacheFirst<T extends { symbol: string }>(rows: T[], lastDateOf: (symbol: string) => string): T[] {
+  return [...rows].sort((a, b) => {
+    const da = lastDateOf(a.symbol);
+    const db = lastDateOf(b.symbol);
+    if (da !== db) return da < db ? -1 : 1;
+    return a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0;
   });
 }
 
@@ -578,10 +600,15 @@ export async function refreshChartSeries(
           "COMPANY",
           companies.map((row) => ({ id: row.id, symbol: row.ticker })),
           (symbol) => actionMap.get(symbol) ?? [],
-          depthCheck
+          depthCheck,
+          // Sans curseur de reprise : caches les plus anciens d'abord (pas de famine alphabétique).
+          !after
         );
-        const staleTickers = new Set(stale.map((row) => row.symbol));
-        companies = companies.filter((row) => staleTickers.has(row.ticker));
+        const byTicker = new Map(companies.map((row) => [row.ticker, row] as const));
+        companies = stale.flatMap((row) => {
+          const co = byTicker.get(row.symbol);
+          return co ? [co] : [];
+        });
       } catch (err) {
         if (!(err instanceof ForceRebuild) && !isMissingDatabaseObject(err)) {
           log(options, `fraîcheur chart_series ignorée : ${err instanceof Error ? err.message : String(err)}`);

@@ -43,7 +43,8 @@ export const SIGNAL_REASON_EN: Record<SignalReasonCode, string> = {
   "ta.liquidity": "{warning}",
   "ta.history": "Only {bars} daily closes: confidence stays low.",
   "ta.early": "Early signal: the move is starting; the underlying trend is not confirmed yet.",
-  "ta.extended": "Too late to enter: the price has already moved {atr} ATR away from its 20-session average. Waiting for a pullback.",
+  "ta.extended": "Too late to enter: the price is already {atr} ATR above its 20-session average. Waiting for a pullback.",
+  "ta.extendedDown": "Too late to trim: the price is already {atr} ATR below its 20-session average. Waiting for a technical rebound before selling.",
   "ta.entry": "Trigger: {trigger}, on {date}.",
 };
 

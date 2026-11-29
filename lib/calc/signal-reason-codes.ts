@@ -40,6 +40,7 @@ export const SIGNAL_REASON_CODES = [
   "ta.history",
   "ta.early",
   "ta.extended",
+  "ta.extendedDown",
   "ta.entry",
 ] as const;
 

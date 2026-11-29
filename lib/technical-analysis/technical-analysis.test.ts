@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyTechnicalSignal } from "./apply-signal";
 import { analyzePriceHistory } from "./analyze";
-import { signalReasons } from "./signal";
+import { signalReasons, stageLabelKey } from "./signal";
 import { sliceForCacheRange } from "@/lib/charts/chart-series-cache";
 import { detectFairValueGaps } from "./fvg";
 import { technicalLevels } from "./levels";
@@ -143,6 +143,33 @@ describe("signal technique", () => {
     const falling = analyzePriceHistory(trend(180, 5000, -8));
     expect(falling.signal.label).toBe("CONSERVER");
     expect(falling.signal.stage).toBe("extended");
+  });
+
+  it("« trop tard » à la baisse parle d'alléger et d'un rebond, pas d'entrer sur repli", () => {
+    const stretched = analyzePriceHistory(trend(180, 1000, 8));
+    expect(stretchedKey(stretched)).toBe("extended");
+    const up = signalReasons(stretched).find((r) => r.code === "ta.extended")!;
+    expect(up.text).toContain("au-dessus de sa moyenne");
+
+    const falling = analyzePriceHistory(trend(180, 5000, -8));
+    expect(falling.signal.extensionAtr).toBeLessThan(0);
+    expect(stretchedKey(falling)).toBe("extendedDown");
+    const reasons = signalReasons(falling);
+    expect(reasons.some((r) => r.code === "ta.extended")).toBe(false);
+    const down = reasons.find((r) => r.code === "ta.extendedDown")!;
+    expect(down.text).toContain("Trop tard pour alléger");
+    expect(down.text).toContain("sous sa moyenne");
+    expect(down.text).not.toContain("entrer");
+    expect(down.params?.atr).toBeGreaterThan(0);
+  });
+
+  it("clé du libellé de timing", () => {
+    expect(stageLabelKey({ stage: "none", extensionAtr: 3 })).toBeNull();
+    expect(stageLabelKey({ stage: undefined, extensionAtr: null })).toBeNull();
+    expect(stageLabelKey({ stage: "early", extensionAtr: -1 })).toBe("early");
+    expect(stageLabelKey({ stage: "extended", extensionAtr: 2.6 })).toBe("extended");
+    expect(stageLabelKey({ stage: "extended", extensionAtr: null })).toBe("extended");
+    expect(stageLabelKey({ stage: "extended", extensionAtr: -4.9 })).toBe("extendedDown");
   });
 
   it("lit la cassure d'une base serrée dans les deux sens", () => {
@@ -381,3 +408,7 @@ describe("devise des libellés (FCFA BRVM, ₦ NGX)", () => {
     expect(analyzePriceHistoryCached(points).currency).toBe("XOF");
   });
 });
+
+function stretchedKey(a: ReturnType<typeof analyzePriceHistory>) {
+  return stageLabelKey(a.signal);
+}

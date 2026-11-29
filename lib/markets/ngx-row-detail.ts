@@ -14,6 +14,7 @@ import { adjustSeries, adjustmentFingerprint } from "@/lib/corporate-actions/adj
 import { actionsByTicker } from "@/lib/corporate-actions/load";
 import { presentCompanyCloses } from "@/lib/corporate-actions/present-series";
 import { fromCompactPoints, type ChartSeriesMetaPayload } from "@/lib/charts/chart-series-cache";
+import { appendNewerCloses, loadNewerCanonicalCloses } from "@/lib/charts/append-newer-closes";
 import type { ChartClosePoint } from "@/lib/charts/indicators";
 import { calcMetrics, type HorizonScores, type SignalReason, type TradeSignal } from "@/lib/calc/calc-metrics";
 import type { RiskPillarKey } from "@/lib/calc/risk-analysis";
@@ -128,8 +129,14 @@ async function loadSeriesBundle(companyId: string, ticker: string): Promise<Seri
     const meta = (row.meta ?? null) as ChartSeriesMetaPayload | null;
     const adjusted = meta?.adjustmentFingerprint === adjustmentFingerprint(acts);
     const points = fromCompactPoints(row.points);
+    const cachedSeries = adjusted ? points : adjustSeries(points, acts);
+    // Même complément que la liste : séances canoniques plus récentes que le cache.
+    const lastDay = cachedSeries[cachedSeries.length - 1]?.time.slice(0, 10) ?? null;
+    const newer = await loadNewerCanonicalCloses(prisma, [{ companyId, ticker, lastDay }]).catch(
+      () => new Map<string, ChartClosePoint[]>()
+    );
     return {
-      series: adjusted ? points : adjustSeries(points, acts),
+      series: appendNewerCloses(cachedSeries, newer.get(ticker) ?? [], acts),
       yearly: toYearly(meta?.yearlyCloses ?? {}, adjusted),
     };
   }
