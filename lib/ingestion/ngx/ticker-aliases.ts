@@ -37,6 +37,19 @@ export const NGX_TICKER_ALIASES: readonly NgxTickerAlias[] = [
  * officielle manquait, donc ces titres n'avaient aucun cours historique.
  */
 export const NGX_SUMMARY_ONLY: readonly { ticker: string; from: string }[] = [
+  // Growth Board et Non-Interest Finance Board (répertoire NGX, MarketClassification) :
+  // imprimés dans le Daily Summary, absents de la Daily Official List. Dates = première
+  // séance sans cours en base (audit N/D du 29/11/2026).
+  { ticker: "CHELLARAM", from: "2021-11-01" },
+  { ticker: "JULI", from: "2021-11-01" },
+  { ticker: "MCNICHOLS", from: "2021-11-01" },
+  { ticker: "LIVINGTRUST", from: "2022-01-20" },
+  { ticker: "TIP", from: "2022-01-20" },
+  { ticker: "BAPLC", from: "2024-01-19" },
+  { ticker: "RONCHESS", from: "2024-01-19" },
+  { ticker: "MECURE", from: "2023-11-09" },
+  { ticker: "JAIZBANK", from: "2025-08-04" },
+  { ticker: "MOFIREIF", from: "2025-11-12" },
   { ticker: "ZICHIS", from: "2026-01-20" },
 ] as const;
 

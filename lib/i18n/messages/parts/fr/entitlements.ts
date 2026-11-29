@@ -13,4 +13,6 @@ export const entitlements = {
   screenerFilters: "Les filtres avancés du screener sont réservés aux comptes.",
   dividends: "L’historique des dividendes est réservé aux comptes.",
   export: "L’export Excel est réservé aux comptes.",
+  peers: "Les sociétés comparables du secteur sont réservées aux comptes.",
+  perspective: "La lecture par type de portefeuille (scores, risque, performance 5 ans) est réservée aux comptes.",
 };

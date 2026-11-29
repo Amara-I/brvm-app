@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { getCompaniesFullDataset, type CompanyFullDataset } from "@/lib/api/companies-full-dataset";
 import { calcMetrics, type CalcMetricsResult } from "@/lib/calc/calc-metrics";
+import { latestDividendYear } from "@/lib/calc/dividend-year";
 import { getMarketSparkSeriesByTicker } from "@/lib/api/market-spark-series";
 import { analyzePriceHistoryCached } from "@/lib/technical-analysis/cache";
 import {
@@ -347,12 +348,25 @@ function buildKeyRows(
   const fmtRatio = (n: number | null | undefined) =>
     n == null || !Number.isFinite(n) ? "N/D" : n.toFixed(2).replace(".", ",");
 
-  const div0 = y0 ? company.dividends[y0] ?? 0 : 0;
-  const div1 = y1 ? company.dividends[y1] ?? 0 : 0;
   const price0 = y0 ? company.prices[y0] : 0;
   const price1 = y1 ? company.prices[y1] : 0;
-  const yield0 = price0 > 0 && div0 > 0 ? (div0 / price0) * 100 : null;
-  const yield1 = price1 > 0 && div1 > 0 ? (div1 / price1) * 100 : null;
+  const isBank = /banque/i.test(company.sector ?? "");
+  // Le dividende est rangé par exercice (2025 = versé en 2026) alors que le cours le
+  // plus récent est celui de l'année civile en cours : chercher le dernier exercice
+  // enregistré (année du cours ou la précédente), comme calcMetrics. Sans ce repli,
+  // « Dividende / action » et « Rendement » restaient N/D sur toutes les fiches.
+  const d0 = latestDividendYear(company.dividends, y0);
+  const d1 = d0 != null ? latestDividendYear(company.dividends, d0 - 1) : null;
+  const div0 = d0 != null ? company.dividends[d0]! : null;
+  const div1 = d1 != null ? company.dividends[d1]! : null;
+  const yield0 = price0 > 0 && div0 != null ? (div0 / price0) * 100 : null;
+  const yield1 = price1 > 0 && div1 != null ? (div1 / price1) * 100 : null;
+  const fmtDiv = (amount: number | null, year: number | null) =>
+    amount == null || year == null
+      ? "N/D"
+      : amount === 0
+        ? `Pas de dividende (ex. ${year})`
+        : `${amount.toLocaleString("fr-FR")} FCFA (ex. ${year})`;
 
   const rows: SheetKeyRow[] = [
     {
@@ -363,9 +377,9 @@ function buildKeyRows(
     },
     {
       label: "Dividende / action",
-      current: div0 > 0 ? `${div0.toLocaleString("fr-FR")} FCFA` : "N/D",
-      previous: div1 > 0 ? `${div1.toLocaleString("fr-FR")} FCFA` : "N/D",
-      variation: fmtVariation(div1, div0),
+      current: fmtDiv(div0, d0),
+      previous: fmtDiv(div1, d1),
+      variation: div0 != null && div1 != null && div0 > 0 && div1 > 0 ? fmtVariation(div1, div0) : "—",
     },
     {
       label: "Rendement dividende",
@@ -402,9 +416,10 @@ function buildKeyRows(
     },
     {
       label: "Ratio d'endettement",
-      current: fmtPct(company.debtRatio),
-      previous: fmtPct(company.prevDebtRatio),
-      variation: fmtVariation(company.prevDebtRatio, company.debtRatio),
+      // Banques : dette financière ÷ capitaux propres non pertinent (les dépôts sont le métier).
+      current: company.debtRatio == null && isBank ? "Non applicable (banque)" : fmtPct(company.debtRatio),
+      previous: company.prevDebtRatio == null && isBank ? "—" : fmtPct(company.prevDebtRatio),
+      variation: isBank && company.debtRatio == null ? "—" : fmtVariation(company.prevDebtRatio, company.debtRatio),
     },
     {
       label: "Price-to-Book",

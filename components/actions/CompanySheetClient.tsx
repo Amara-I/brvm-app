@@ -81,6 +81,7 @@ import {
   type PortfolioTypeId,
 } from "@/lib/portfolio-types";
 import PortfolioTypePerspective from "@/components/portfolio-types/PortfolioTypePerspective";
+import { parseDirectors } from "@/lib/profile/directors";
 import {
   COMPANY_SHEET_TABS,
   isLegacySheetTab,
@@ -517,6 +518,7 @@ export default function CompanySheetClient({
       }),
     [portfolioType, company.ticker, company.name, metrics]
   );
+  const parsedDirectors = useMemo(() => parseDirectors(profileMeta?.directors), [profileMeta?.directors]);
   const scorecardCells = useMemo(
     () => overviewScorecardForType(portfolioType, metrics),
     [portfolioType, metrics]
@@ -569,7 +571,7 @@ export default function CompanySheetClient({
 
   function displayKeyValue(value: string): string {
     if (locale !== "en") return value;
-    return value.replaceAll(" Md", " bn");
+    return value.replaceAll(" Md", " bn").replaceAll("Pas de dividende", "No dividend").replaceAll("(ex. ", "(FY ").replace("Non applicable (banque)", "Not applicable (bank)");
   }
 
   function scorecardText(k: string): string {
@@ -743,7 +745,15 @@ export default function CompanySheetClient({
             <section className={styles.essentials} aria-label={t("company.essentials.title")} data-testid="sheet-essentials">
               {[
                 { l: t("company.keys.divYield"), v: displayKeyValue(keyRows.find((r) => r.label === "Rendement dividende")?.current ?? nd), tone: null },
-                { l: t("company.keys.per"), v: displayKeyValue(keyRows.find((r) => r.label === "PER")?.current ?? nd), tone: null },
+                {
+                  l: t("company.keys.per"),
+                  v: gatedVisitor ? (
+                    <LockedTeaser compact callbackUrl={`/actions/${company.ticker}`} />
+                  ) : (
+                    displayKeyValue(keyRows.find((r) => r.label === "PER")?.current ?? nd)
+                  ),
+                  tone: null,
+                },
                 { l: t("company.performance.oneYear"), v: fmtPct(performance.oneYear, format), tone: performance.oneYear },
                 { l: t("company.performance.ytd"), v: fmtPct(performance.ytd, format), tone: performance.ytd },
               ].map((tile) => (
@@ -913,11 +923,11 @@ export default function CompanySheetClient({
                 </div>
                 <div>
                   <dt>{t("company.profile.ceo")}</dt>
-                  <dd>{profileMeta?.ceo ?? profileMeta?.directors ?? nd}</dd>
+                  <dd>{profileMeta?.ceo ?? parsedDirectors.ceo ?? profileMeta?.directors ?? nd}</dd>
                 </div>
                 <div>
                   <dt>{t("company.profile.chairman")}</dt>
-                  <dd>{profileMeta?.chairman ?? nd}</dd>
+                  <dd>{profileMeta?.chairman ?? parsedDirectors.chairman ?? nd}</dd>
                 </div>
                 <div>
                   <dt>{t("company.profile.listing")}</dt>
@@ -951,7 +961,9 @@ export default function CompanySheetClient({
                 <p className={styles.sideNote} style={{ marginTop: 0, marginBottom: 8 }}>
                   {t("company.profile.sectorLine", { sector: labels.sector(company.sector) })}
                 </p>
-                {sectorPeers.length === 0 ? (
+                {gatedVisitor ? (
+                  <LockedTeaser body={t("entitlements.peers")} callbackUrl={`/actions/${company.ticker}`} />
+                ) : sectorPeers.length === 0 ? (
                   <p className={styles.empty}>{t("company.profile.noPeers")}</p>
                 ) : (
                   <ul className={styles.peerList}>
@@ -978,7 +990,11 @@ export default function CompanySheetClient({
               </section>
             </div>
 
-            <PortfolioTypePerspective perspective={analysisPerspective} />
+            {gatedVisitor ? (
+              <LockedTeaser body={t("entitlements.perspective")} callbackUrl={`/actions/${company.ticker}`} />
+            ) : (
+              <PortfolioTypePerspective perspective={analysisPerspective} />
+            )}
 
                 {/* Scorecard de décision — AD-2026-08-22-002 (approuvée) */}
                 <section className={styles.card} aria-labelledby="scorecard-title">

@@ -149,17 +149,33 @@ function lastDividendOnly(rows: EnrichedDividendRow[]): EnrichedDividendRow[] {
   return [sorted[sorted.length - 1]!];
 }
 
+/**
+ * Millésimes laissés au visiteur : dernier cours ET dernier exercice de dividende.
+ * Le dividende est rangé par exercice (2025, versé en 2026) : ne garder que l'année
+ * du cours masquait le dernier dividende (« Aucun dividende renseigné (N/D) »).
+ */
+export function visitorYears(years: number[], company: CompanyFullDataset): number[] {
+  const keep = new Set<number>();
+  const lastPrice = lastPositiveYear(company.prices);
+  const lastDividend = lastRecordedYear(company.dividends);
+  if (lastPrice != null) keep.add(lastPrice);
+  if (lastDividend != null) keep.add(lastDividend);
+  if (keep.size === 0) return years.slice(-1);
+  return years.filter((year) => keep.has(year));
+}
+
 export function presentCompanySheetPayload(
   payload: CompanySheetPayload,
   viewer: Viewer
 ): CompanySheetPayload {
   if (!viewer.gated) return payload;
   const series = applyChartSeriesWindow(payload.series, { range: ANON_MAX_CHART_RANGE }).series;
+  const company = slimCompanyForVisitor(payload.company);
   return {
     ...payload,
-    company: slimCompanyForVisitor(payload.company),
+    company,
     peers: [],
-    years: payload.years.slice(-1),
+    years: visitorYears(payload.years, company),
     metrics: redactMetrics(payload.metrics),
     qualityConfidence: "Faible",
     technicalAnalysis: redactTechnical(payload.technicalAnalysis),
