@@ -45,6 +45,8 @@ export const NGX_SUMMARY_ONLY: readonly { ticker: string; from: string }[] = [
   { ticker: "MCNICHOLS", from: "2021-11-01" },
   { ticker: "LIVINGTRUST", from: "2022-01-20" },
   { ticker: "TIP", from: "2022-01-20" },
+  { ticker: "BAPLC", from: "2024-01-19" },
+  { ticker: "RONCHESS", from: "2024-01-19" },
   { ticker: "MECURE", from: "2023-11-09" },
   { ticker: "JAIZBANK", from: "2025-08-04" },
   { ticker: "MOFIREIF", from: "2025-11-12" },
