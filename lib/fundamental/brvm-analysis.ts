@@ -47,6 +47,7 @@ import {
   type MethodSkip,
   type ValuationRangeMode,
 } from "@/lib/fundamental/valuation-methods";
+import { estimateForwardValuation, type ForwardValuation } from "@/lib/fundamental/forward-valuation";
 
 export const FUNDAMENTAL_STEP_IDS = [
   "presentation",
@@ -207,6 +208,8 @@ export interface BrvmFundamentalInput {
   universe: readonly BrvmPeerSnapshot[];
   /** YYYY-MM-DD. Sert à écarter des comptes trop anciens. */
   today: string;
+  /** true si les montants par action ont déjà été ajustés d'une division. */
+  splitAdjusted?: boolean;
   /** Libellé affiché du secteur quand `sector` est une clé de regroupement (NGX : groupe sectoriel). */
   sectorLabel?: string | null;
   /** Défaut BRVM. NGX : seuils de liquidité en nairas. */
@@ -364,6 +367,8 @@ export interface BrvmFundamentalAnalysis {
     /** single : une seule méthode, low et high sont égaux et ne forment pas une fourchette. */
     rangeMode: ValuationRangeMode;
     historicalPer: HistoricalPerMedian | null;
+    /** Projection 2026–2028. Toujours calculée ; le teaser visiteur la retire. */
+    forward: ForwardValuation | null;
   };
   sector: {
     name: string;
@@ -761,6 +766,14 @@ export function buildBrvmFundamentalAnalysis(input: BrvmFundamentalInput): BrvmF
       ? cagrPercent(window[0]!.dps, window[window.length - 1]!.dps, window[window.length - 1]!.year - window[0]!.year)
       : null;
   const historicalPer = historicalPerMedian(input.ratioHistory ?? [], lastAccountsYear);
+  const forward = estimateForwardValuation({
+    price: close,
+    today: input.today,
+    epsByYear: performanceYears.map((year) => ({ year: year.year, value: year.eps })),
+    dpsByYear: performanceYears.map((year) => ({ year: year.year, value: year.dps })),
+    historicalPer,
+    splitAdjusted: input.splitAdjusted === true,
+  });
   const yieldStat = sectorRows.find((r) => r.key === "yield")!.stat;
   const valued = estimateBrvmFairValues({
     price: close,
@@ -956,7 +969,7 @@ export function buildBrvmFundamentalAnalysis(input: BrvmFundamentalInput): BrvmF
       impliedPer,
       epsBlocked,
     },
-    valuation: { summary, estimates, skipped: valued.skipped, rangeMode, historicalPer },
+    valuation: { summary, estimates, skipped: valued.skipped, rangeMode, historicalPer, forward },
     sector: {
       name: input.sectorLabel?.trim() || input.sector,
       rows: sectorRows,
@@ -1062,6 +1075,8 @@ export interface BrvmSheetSlice {
   listedSince: string | null;
   profileMeta: { sharesOutstanding?: number | null; floatPercent?: number | null; industry?: string | null } | null;
   sessionDate: string | null;
+  /** true si une division enregistrée a déjà ajusté les montants par action. */
+  splitAdjusted?: boolean;
 }
 
 export function analysisFromSheet(slice: BrvmSheetSlice, close: number | null, today: string): BrvmFundamentalAnalysis {
@@ -1125,5 +1140,6 @@ export function analysisFromSheet(slice: BrvmSheetSlice, close: number | null, t
     outlook: slice.outlook,
     universe,
     today,
+    splitAdjusted: slice.splitAdjusted === true,
   });
 }

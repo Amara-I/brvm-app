@@ -6,7 +6,7 @@
 import ScoreBadge from "@/components/ui/ScoreBadge";
 import SignalBadge from "@/components/ui/SignalBadge";
 import type { SignalLabel } from "@/lib/ui/score-signal-tokens";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useI18n } from "@/components/i18n/I18nProvider";
@@ -30,6 +30,7 @@ import {
   type BrvmValueMethod,
   type MethodSkipReason,
 } from "@/lib/fundamental/valuation-methods";
+import type { ForwardSkipReason, ForwardValuation } from "@/lib/fundamental/forward-valuation";
 import type { PolicyCriterion } from "@/lib/ngx/policy";
 import { VALUATION_BAND_PERCENT } from "@/lib/ngx/valuation";
 import { getPortfolioTypeDef, PORTFOLIO_TYPE_THEME_SLUG } from "@/lib/portfolio-types";
@@ -145,6 +146,7 @@ export default function FundamentalAnalysisPanel({
   close,
   preferredPortfolioType,
   rating,
+  gatedVisitor = false,
 }: {
   slice: BrvmSheetSlice;
   close: number | null;
@@ -152,6 +154,8 @@ export default function FundamentalAnalysisPanel({
   rating?: FundamentalRating;
   /** Préférence de profil. null = visiteur non connecté ou préférence non enregistrée. */
   preferredPortfolioType: PortfolioTypeId | null;
+  /** Visiteur : le bloc prévisionnel n'est pas affiché (données déjà réduites côté serveur). */
+  gatedVisitor?: boolean;
 }) {
   const today = slice.sessionDate && /^\d{4}-\d{2}-\d{2}/.test(slice.sessionDate)
     ? slice.sessionDate.slice(0, 10)
@@ -165,6 +169,7 @@ export default function FundamentalAnalysisPanel({
       market="BRVM"
       preferredPortfolioType={preferredPortfolioType}
       rating={rating}
+      gatedVisitor={gatedVisitor}
     />
   );
 }
@@ -181,6 +186,7 @@ export function FundamentalAnalysisBody({
   preferredPortfolioType,
   rating,
   amountsNote,
+  gatedVisitor = false,
 }: {
   model: BrvmFundamentalAnalysis;
   series: readonly PricePoint[];
@@ -191,6 +197,7 @@ export function FundamentalAnalysisBody({
   rating?: FundamentalRating;
   /** Note affichée en tête de l'onglet (ex. comptes publiés en US$ convertis en ₦). */
   amountsNote?: string;
+  gatedVisitor?: boolean;
 }) {
   const { t, format, locale } = useI18n();
   const [open, setOpen] = useState<Partial<Record<FundamentalStepId, boolean>>>({});
@@ -329,7 +336,16 @@ export function FundamentalAnalysisBody({
               )}
               {expanded && step.id === "valuation" && (
                 <>
-                  <Valuation model={model} t={t} format={format} nd={nd} fcfa={fcfa} pct={pct} />
+                  <Valuation
+                    model={model}
+                    t={t}
+                    format={format}
+                    nd={nd}
+                    fcfa={fcfa}
+                    pct={pct}
+                    market={market}
+                    gatedVisitor={gatedVisitor}
+                  />
                   <FundamentalCharts
                     kind="valuation"
                     market={market}
@@ -412,7 +428,7 @@ export function FundamentalAnalysisBody({
 
 type Model = BrvmFundamentalAnalysis;
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className={styles.stat}>
       <span className={styles.statLabel}>{label}</span>
@@ -769,6 +785,176 @@ function Price({
   );
 }
 
+function forwardGapTone(gapPercent: number | null): "good" | "mid" | "bad" | "nd" {
+  if (gapPercent == null || !Number.isFinite(gapPercent)) return "nd";
+  if (gapPercent < -VALUATION_BAND_PERCENT) return "good";
+  if (gapPercent > VALUATION_BAND_PERCENT) return "bad";
+  return "mid";
+}
+
+function gapClass(tone: "good" | "mid" | "bad" | "nd"): string | undefined {
+  if (tone === "good") return styles.gapGood;
+  if (tone === "mid") return styles.gapMid;
+  if (tone === "bad") return styles.gapBad;
+  return undefined;
+}
+
+function ForwardValuationBlock({
+  forward,
+  t,
+  format,
+  nd,
+  fcfa,
+  pct,
+  market,
+}: {
+  forward: ForwardValuation;
+  t: TFunc;
+  format: FormatApi;
+  nd: string;
+  fcfa: (v: number | null) => string;
+  pct: (v: number | null, d?: number, s?: boolean) => string;
+  market: FundamentalMarket;
+}) {
+  const skipReason = (reason: ForwardSkipReason) => t(`company.fundamental.forward.skip.${reason}`);
+  const growthLine =
+    forward.growthClippedPercent != null &&
+    forward.growthRawPercent != null &&
+    forward.growthFromYear != null &&
+    forward.growthToYear != null
+      ? t("company.fundamental.forward.growth", {
+          clipped: format.percent(forward.growthClippedPercent, 1, true),
+          raw: format.percent(forward.growthRawPercent, 1, true),
+          from: forward.growthFromYear,
+          to: forward.growthToYear,
+        })
+      : t("company.fundamental.forward.growthNone", {
+          reason: forward.skipReason ? skipReason(forward.skipReason) : nd,
+        });
+  const payoutLine =
+    forward.dpsMode === "payout" && forward.payoutPercent != null
+      ? t("company.fundamental.forward.payout", { value: format.percent(forward.payoutPercent, 1) })
+      : forward.dpsMode === "lastDpsGrown"
+        ? t("company.fundamental.forward.payoutFallback")
+        : t("company.fundamental.forward.payoutNone");
+  const hist = forward.historicalPer;
+  const perLine = hist
+    ? t("company.fundamental.forward.perMedian", {
+        value: format.decimal(hist.median, 2),
+        from: hist.fromYear,
+        to: hist.toYear,
+        count: hist.n,
+      })
+    : t("company.fundamental.forward.perMedianNone");
+  const gapTone = forwardGapTone(forward.gapToMidPercent);
+  return (
+    <div className={styles.forwardBlock} data-testid="forward-valuation">
+      <h4>{t("company.fundamental.forward.title")}</h4>
+      <div className={styles.tableWrap}>
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th scope="col">{t("company.fundamental.table.year")}</th>
+              {forward.years.map((row) => (
+                <th key={row.year} scope="col">
+                  <span className={styles.yearHead}>
+                    <span>
+                      {row.year === forward.baseYear
+                        ? t("company.fundamental.forward.published")
+                        : String(row.year)}
+                    </span>
+                    {row.currentYearEstimate ? (
+                      <span className={styles.yearNote}>{t("company.fundamental.forward.currentYear")}</span>
+                    ) : null}
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">{t("company.fundamental.forward.eps")}</th>
+              {forward.years.map((row) => (
+                <td key={`eps-${row.year}`}>{fcfa(row.eps)}</td>
+              ))}
+            </tr>
+            <tr>
+              <th scope="row">{t("company.fundamental.forward.dps")}</th>
+              {forward.years.map((row) => (
+                <td key={`dps-${row.year}`}>{fcfa(row.dps)}</td>
+              ))}
+            </tr>
+            <tr>
+              <th scope="row">{t("company.fundamental.forward.forwardPer")}</th>
+              {forward.years.map((row) => (
+                <td key={`per-${row.year}`}>{row.forwardPer == null ? nd : `${format.decimal(row.forwardPer, 1)}×`}</td>
+              ))}
+            </tr>
+            <tr>
+              <th scope="row">{t("company.fundamental.forward.forwardYield")}</th>
+              {forward.years.map((row) => (
+                <td key={`yld-${row.year}`}>{pct(row.forwardYieldPercent, 2)}</td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {forward.rangeMode !== "none" ? (
+        <div className={styles.grid}>
+          {forward.rangeMode === "single" ? (
+            <Stat label={t("company.fundamental.oneMethod")} value={fcfa(forward.mid)} />
+          ) : (
+            <Stat label={t("company.fundamental.forward.range")} value={`${fcfa(forward.low)} – ${fcfa(forward.high)}`} />
+          )}
+          {forward.rangeMode === "range" ? <Stat label={t("company.fundamental.forward.mid")} value={fcfa(forward.mid)} /> : null}
+          <Stat
+            label={t("company.fundamental.forward.gap")}
+            value={<span className={gapClass(gapTone)}>{pct(forward.gapToMidPercent, 0, true)}</span>}
+          />
+        </div>
+      ) : null}
+      {forward.fairValues.length > 0 ? (
+        <div className={styles.tableWrap}>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th scope="col">{t("company.fundamental.table.method")}</th>
+                <th scope="col">{t("company.fundamental.table.value")}</th>
+                <th scope="col">{t("company.fundamental.table.gap")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {forward.fairValues.map((item) => {
+                const tone = forwardGapTone(item.priceGapPercent);
+                return (
+                  <tr key={item.method}>
+                    <td>
+                      {item.method === "HISTORICAL_PE"
+                        ? t("company.fundamental.forward.methodHist")
+                        : t("company.fundamental.forward.methodGordon")}
+                    </td>
+                    <td>{fcfa(item.value)}</td>
+                    <td className={gapClass(tone)}>{format.percent(item.priceGapPercent, 0, true)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      <p className={styles.hypotheses}>
+        {t("company.fundamental.forward.hypothesesLead")} {growthLine} · {payoutLine} · {perLine} · {t("company.fundamental.forward.k")} ·{" "}
+        {forward.splitAdjusted ? t("company.fundamental.forward.splitYes") : t("company.fundamental.forward.splitNo")}
+      </p>
+      {forward.gordonSkipReason ? (
+        <p className={styles.note}>{t(`company.fundamental.forward.gordonSkip.${forward.gordonSkipReason}`)}</p>
+      ) : null}
+      {market === "NGX" ? <p className={styles.note}>{t("company.fundamental.forward.ngxCaution")}</p> : null}
+      <p className={styles.note}>{t("company.fundamental.forward.disclaimer")}</p>
+    </div>
+  );
+}
+
 function Valuation({
   model,
   t,
@@ -776,6 +962,8 @@ function Valuation({
   nd,
   fcfa,
   pct,
+  market,
+  gatedVisitor,
 }: {
   model: Model;
   t: TFunc;
@@ -783,8 +971,10 @@ function Valuation({
   nd: string;
   fcfa: (v: number | null) => string;
   pct: (v: number | null, d?: number, s?: boolean) => string;
+  market: FundamentalMarket;
+  gatedVisitor: boolean;
 }) {
-  const { summary, estimates, skipped, rangeMode, historicalPer } = model.valuation;
+  const { summary, estimates, skipped, rangeMode, historicalPer, forward } = model.valuation;
   const hist = historicalPer;
   return (
     <>
@@ -853,6 +1043,9 @@ function Valuation({
         <p className={styles.note}>
           {t("ngx.sheet.valuation.band", { percent: VALUATION_BAND_PERCENT })} {t("ngx.sheet.valuation.indicative")}
         </p>
+      ) : null}
+      {!gatedVisitor && forward ? (
+        <ForwardValuationBlock forward={forward} t={t} format={format} nd={nd} fcfa={fcfa} pct={pct} market={market} />
       ) : null}
       <p className={styles.srOnly}>{nd}</p>
     </>
