@@ -314,6 +314,7 @@ export function teaserFundamentalAnalysis(analysis: BrvmFundamentalAnalysis): Br
       estimates: [],
       skipped: [],
       historicalPer: null,
+      forward: null,
     },
     sector: {
       ...analysis.sector,

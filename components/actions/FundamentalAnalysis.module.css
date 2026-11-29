@@ -445,3 +445,51 @@
   flex-basis: 100%;
   margin: 0;
 }
+
+.forwardBlock {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--c-border);
+  min-width: 0;
+}
+
+.forwardBlock h4 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  color: var(--c-gold);
+}
+
+.yearHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.yearNote {
+  color: var(--c-textdim);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: normal;
+  max-width: 9.5rem;
+  line-height: 1.25;
+}
+
+.gapGood {
+  color: var(--c-green);
+}
+
+.gapMid {
+  color: var(--c-golddim, var(--c-gold));
+}
+
+.gapBad {
+  color: var(--c-red);
+}
+
+.hypotheses {
+  margin: 0 0 10px;
+  color: var(--c-textdim);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}

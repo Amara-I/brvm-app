@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { getPortfolioTypeDef } from "@/lib/portfolio-types/catalog";
 import { concludeForPolicy, type PolicyFacts } from "@/lib/ngx/policy";
 import { priceStats } from "@/lib/ngx/price-stats";
+import { teaserFundamentalAnalysis } from "@/lib/entitlements/present";
 import {
   BRVM_VALUE_BANDS,
   analysisFromSheet,
@@ -167,6 +168,17 @@ describe("analyse fondamentale BRVM", () => {
     expect(bare.steps.find((s) => s.id === "dividends")?.verdict).toBe("missing");
     expect(bare.dividends.currentDps).toBeNull();
     expect(bare.policies.every((p) => p.verdict === "INSUFFICIENT")).toBe(true);
+  });
+
+  it("calcule une projection 2026–2028 et la retire du teaser visiteur", () => {
+    const model = buildBrvmFundamentalAnalysis(input());
+    expect(model.valuation.forward).not.toBeNull();
+    expect(model.valuation.forward?.years.map((row) => row.year)).toEqual([2025, 2026, 2027, 2028]);
+    expect(model.valuation.forward?.years.find((row) => row.year === 2026)?.eps).not.toBeNull();
+    const teaser = teaserFundamentalAnalysis(model);
+    expect(teaser.valuation.forward).toBeNull();
+    expect(teaser.valuation.estimates).toEqual([]);
+    expect(teaser.valuation.historicalPer).toBeNull();
   });
 
   it("écarte des comptes trop anciens au lieu de les traiter comme actuels", () => {

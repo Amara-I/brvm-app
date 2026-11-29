@@ -1675,10 +1675,12 @@ export default function CompanySheetClient({
             listedSince,
             profileMeta,
             sessionDate,
+            splitAdjusted: payload.splitMarkers.length > 0,
           }}
           close={price > 0 ? price : null}
           preferredPortfolioType={isAuthenticated ? preferredPortfolioType ?? null : null}
           rating={gatedVisitor ? undefined : { score: metrics.score, signal: metrics.signal.label, confidence: metrics.confidence }}
+          gatedVisitor={gatedVisitor}
         />
         </>
       )}
