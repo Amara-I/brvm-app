@@ -1,0 +1,28 @@
+export const boursebot = {
+  launcher: "Open BourseBot, the OuestBourse assistant",
+  title: "BourseBot",
+  subtitle: "OuestBourse assistant",
+  welcome: "👋 Hello, I’m BourseBot, your OuestBourse assistant.",
+  welcomeLead:
+    "I help you read market data, signals and the platform’s modules. I don’t give personalised advice.",
+  suggestions: "Suggestions",
+  chips: {
+    score: "What is Sonatel’s score?",
+    highYield: "How do I filter high-yield stocks?",
+    sell: "What does the SELL signal mean?",
+    forecast: "Give me a forecast for tomorrow",
+  },
+  placeholder: "Ask your question…",
+  inputLabel: "Your question for BourseBot",
+  send: "Send",
+  close: "Close BourseBot",
+  reset: "New conversation",
+  thinking: "BourseBot is writing…",
+  unavailable: "BourseBot is unavailable at the moment.",
+  rateLimited: "Too many questions in a row. Try again in a few minutes.",
+  tooLong: "Question too long ({max} characters max).",
+  error: "Something went wrong. Please try again.",
+  disclaimer: "Sourced historical data · not investment advice.",
+  you: "You",
+  bot: "BourseBot",
+} as const;

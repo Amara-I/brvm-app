@@ -16,6 +16,7 @@ import { screener } from "./parts/fr/screener";
 import { tools } from "./parts/fr/tools";
 import { scoreSignal } from "./parts/fr/score-signal";
 import { entitlements } from "./parts/fr/entitlements";
+import { boursebot } from "./parts/fr/boursebot";
 
 export const fr = {
   common,
@@ -36,6 +37,7 @@ export const fr = {
   ngx,
   scoreSignal,
   entitlements,
+  boursebot,
 } as const;
 
 export type Messages = typeof fr;

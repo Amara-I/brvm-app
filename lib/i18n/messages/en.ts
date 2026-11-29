@@ -18,6 +18,7 @@ import { screener } from "./parts/en/screener";
 import { tools } from "./parts/en/tools";
 import { scoreSignal } from "./parts/en/score-signal";
 import { entitlements } from "./parts/en/entitlements";
+import { boursebot } from "./parts/en/boursebot";
 
 export const en = {
   common,
@@ -38,4 +39,5 @@ export const en = {
   ngx,
   scoreSignal,
   entitlements,
+  boursebot,
 } as const satisfies DeepStringTree<Messages>;

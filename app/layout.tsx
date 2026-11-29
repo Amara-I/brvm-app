@@ -25,6 +25,7 @@ import { BROWSER_CHROME_BG } from "@/lib/theme/browser-chrome";
 import ScrollRestoration from "@/components/navigation/ScrollRestoration";
 import AnalyticsBeacon from "@/components/analytics/AnalyticsBeacon";
 import I18nProvider from "@/components/i18n/I18nProvider";
+import BourseBot from "@/components/boursebot/BourseBot";
 import { getI18n } from "@/lib/i18n/get-i18n";
 
 import { BRAND_NAME } from "@/lib/theme/brand";
@@ -92,6 +93,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             </Suspense>
             {children}
           </main>
+          <BourseBot />
         </I18nProvider>
         <SpeedInsights />
       </body>
