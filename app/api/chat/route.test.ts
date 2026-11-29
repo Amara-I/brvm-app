@@ -65,9 +65,14 @@ it("diffuse la réponse texte avec les instructions et les outils", async () => 
   vi.stubEnv("AI_GATEWAY_API_KEY", "test");
   m.parts = [
     { type: "start" },
+    { type: "start-step" },
+    { type: "text-delta", id: "0", text: "Je consulte l'outil…" },
     { type: "tool-call", toolName: "companySnapshot" },
+    { type: "finish-step" },
+    { type: "start-step" },
     { type: "text-delta", id: "1", text: "Bonjour" },
     { type: "text-delta", id: "1", text: " !" },
+    { type: "finish-step" },
     { type: "finish" },
   ];
   const res = await POST(req(question));

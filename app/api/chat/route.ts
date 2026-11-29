@@ -7,6 +7,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { BOURSEBOT_LIMITS, bourseBotModel, hasGatewayCredentials, isBourseBotEnabled } from "@/lib/boursebot/config";
 import { checkBourseBotRateLimit, clientIdentity, prepareChatMessages } from "@/lib/boursebot/request";
 import { buildBourseBotInstructions, parisToday } from "@/lib/boursebot/prompt";
+import { answerChunks, type StreamPart } from "@/lib/boursebot/stream";
 import { getViewer } from "@/lib/entitlements/viewer";
 import { getI18n } from "@/lib/i18n/get-i18n";
 
@@ -85,54 +86,33 @@ export async function POST(request: NextRequest) {
   // Lecture du premier morceau AVANT d'envoyer les en-têtes : une passerelle
   // inaccessible (clé invalide, crédits épuisés…) renvoie alors un 503 propre.
   const encoder = new TextEncoder();
-  const iterator = result.fullStream[Symbol.asyncIterator]();
-  let first: string | null = null;
+  const interrupted = locale === "en" ? "\n\n_(Answer interrupted.)_" : "\n\n_(Réponse interrompue.)_";
+  const chunks = answerChunks(result.fullStream as AsyncIterable<StreamPart>, interrupted);
+  let first: IteratorResult<string>;
   try {
-    for (;;) {
-      const next = await iterator.next();
-      if (next.done) break;
-      const part = next.value;
-      if (part.type === "error") throw part.error;
-      if (part.type === "text-delta" && part.text) {
-        first = part.text;
-        break;
-      }
-    }
+    first = await chunks.next();
   } catch {
     return fail("unavailable", 503);
   }
-  if (first == null) return fail("unavailable", 503);
+  if (first.done || !first.value) return fail("unavailable", 503);
+  const firstText = first.value;
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(encoder.encode(first!));
+      controller.enqueue(encoder.encode(firstText));
     },
     async pull(controller) {
-      // Boucle jusqu'au prochain texte : un pull sans enqueue bloquerait le flux.
       try {
-        for (;;) {
-          const next = await iterator.next();
-          if (next.done) {
-            controller.close();
-            return;
-          }
-          const part = next.value;
-          if (part.type === "text-delta" && part.text) {
-            controller.enqueue(encoder.encode(part.text));
-            return;
-          }
-          if (part.type === "error") {
-            controller.enqueue(encoder.encode(locale === "en" ? "\n\n_(Answer interrupted.)_" : "\n\n_(Réponse interrompue.)_"));
-            controller.close();
-            return;
-          }
-        }
+        const next = await chunks.next();
+        if (next.done) controller.close();
+        else controller.enqueue(encoder.encode(next.value));
       } catch {
+        controller.enqueue(encoder.encode(interrupted));
         controller.close();
       }
     },
     async cancel() {
-      await iterator.return?.();
+      await chunks.return(undefined);
     },
   });
 
