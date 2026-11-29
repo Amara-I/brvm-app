@@ -1,8 +1,12 @@
 // Configuration de BourseBot (assistant conversationnel OuestBourse).
 // Aucun secret ici : seuls des noms de variables d'environnement sont lus.
 
-/** Modèle par défaut (Vercel AI Gateway) : rapide, peu coûteux, appel d'outils fiable. */
-export const DEFAULT_BOURSEBOT_MODEL = "anthropic/claude-haiku-5.5";
+/**
+ * Modèle par défaut (Vercel AI Gateway) : rapide, peu coûteux, appel d'outils fiable,
+ * et disponible avec les crédits gratuits AI Gateway (le palier gratuit n'ouvre
+ * qu'une partie du catalogue ; `anthropic/claude-haiku-5.5` exige des crédits payants).
+ */
+export const DEFAULT_BOURSEBOT_MODEL = "google/gemini-2.5-flash";
 
 export const BOURSEBOT_LIMITS = {
   /** Longueur max d'un message utilisateur (caractères). */

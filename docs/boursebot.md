@@ -3,7 +3,7 @@
 Widget flottant (bas à droite, au-dessus de la barre mobile) monté dans `app/layout.tsx`, servi par `POST /api/chat`.
 
 ## Fonctionnement
-- **Modèle** : Vercel AI Gateway via AI SDK (`streamText`), modèle par défaut `anthropic/claude-haiku-5.5` (rapide, peu coûteux, appel d'outils fiable). Température 0,2, 700 jetons max, 5 étapes max.
+- **Modèle** : Vercel AI Gateway via AI SDK (`streamText`), modèle par défaut `google/gemini-2.5-flash` (rapide, peu coûteux, appel d'outils fiable, ouvert aux crédits gratuits AI Gateway), réflexion minimale. Température 0,2, 700 jetons max, 5 étapes max.
 - **Outils** (`lib/boursebot/tools.ts`), branchés sur les chargeurs existants (`lib/boursebot/data.ts`) : `searchCompanies`, `companySnapshot`, `marketOverview`, `latestNews`, `dividendCalendar`, `lexicon`. Chaque résultat porte source et date ; une donnée absente revient « N/D ».
 - **Droits** : un visiteur ne reçoit ni score, ni signal, ni ratio, ni projection (champs non lus côté serveur) ; calendrier des dividendes filtré par `presentDividendCalendar` / `presentNgxDividends`.
 - **Aucun chiffre figé** dans les instructions : séance, indices, capitalisation et comptages viennent des outils.

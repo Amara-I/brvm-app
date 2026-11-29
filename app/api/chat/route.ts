@@ -68,6 +68,8 @@ export async function POST(request: NextRequest) {
       tools: createBourseBotTools({ viewer, locale, today, deps }),
       stopWhen: isStepCount(BOURSEBOT_LIMITS.maxSteps),
       temperature: BOURSEBOT_LIMITS.temperature,
+      // Réflexion minimale : réponses plus rapides et moins de jetons facturés.
+      reasoning: "minimal",
       maxOutputTokens: BOURSEBOT_LIMITS.maxOutputTokens,
       timeout: { totalMs: BOURSEBOT_LIMITS.timeoutMs },
       abortSignal: request.signal,
