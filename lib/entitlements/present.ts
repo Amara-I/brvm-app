@@ -370,5 +370,11 @@ export function presentNgxSheetData(data: NgxSheetData, viewer: Viewer): NgxShee
     fundamental: teaserFundamentalAnalysis(data.fundamental),
     technical: redactTechnical(data.technical),
     yearPrices: lastYear != null ? { [lastYear]: data.yearPrices[lastYear]! } : {},
+    comparison: {
+      company: slimCompanyForVisitor(data.comparison.company),
+      peers: [],
+      years: data.comparison.years.slice(-1),
+      metrics: redactMetrics(data.comparison.metrics),
+    },
   };
 }

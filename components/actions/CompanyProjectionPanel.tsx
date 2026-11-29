@@ -72,10 +72,12 @@ export default function CompanyProjectionPanel({
   company,
   years,
   metrics,
+  market = "BRVM",
 }: {
   company: CompanyFullDataset;
   years: number[];
   metrics: CalcMetricsResult;
+  market?: "BRVM" | "NGX";
 }) {
   const { t, format, locale } = useI18n();
   const [projYears, setProjYears] = useState(5);
@@ -212,6 +214,7 @@ export default function CompanyProjectionPanel({
       <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 8, padding: 16, marginBottom: 16 }}>
         <div style={{ fontSize: "0.65rem", color: C.textDim, marginBottom: 8 }}>
           {t("company.projection.caption")}
+          {market === "NGX" ? ` ${t("company.projection.currencyNgn")}` : null}
         </div>
         <div className={styles.chartBox}>
           <ResponsiveContainer width="100%" height={320}>

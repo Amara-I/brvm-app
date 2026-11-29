@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { FEATURE_MIN_PLAN, planAllows } from "./features";
 import { capChartQueryForVisitor, isLockedChartRange } from "./chart-cap";
 import { enforceAnonGates, isAnonChartRangeAllowed } from "./plans";
-import { lastPositiveYear, slimCompanyForVisitor, visitorYears, presentCompaniesFullDataset, presentNgxBoardRows, presentDividendCalendar } from "./present";
+import { lastPositiveYear, slimCompanyForVisitor, visitorYears, presentCompaniesFullDataset, presentNgxBoardRows, presentDividendCalendar, presentNgxSheetData } from "./present";
+import type { NgxSheetData } from "@/lib/markets/ngx-sheet";
+import type { NgxComparisonDataset } from "@/lib/ngx/comparison";
 import { can, viewerFromSession } from "./viewer";
 import type { CompanyFullDataset } from "@/lib/api/companies-full-dataset";
 import type { NgxBoardRow } from "@/lib/markets/ngx-board-row";
@@ -281,5 +283,138 @@ describe("presentDividendCalendar", () => {
     expect(visitor.companies).toBe(2);
     const user = presentDividendCalendar(data, viewerFromSession("u1", true));
     expect(user.events).toHaveLength(3);
+  });
+});
+
+
+describe("presentNgxSheetData", () => {
+  it("retire les pairs, les scores et l'historique annuel pour un visiteur", () => {
+    const company = {
+      ticker: "GTCO",
+      name: "GTCO",
+      country: "Nigeria",
+      countryFlag: "🇳🇬",
+      sector: "BANKING",
+      per: 8,
+      mktcap: 1500,
+      roe: 20,
+      netMargin: 30,
+      debtRatio: null,
+      pbRatio: 1.2,
+      revenueGrowth: 10,
+      fcf: null,
+      prevPer: null,
+      prevMktcap: null,
+      prevRoe: null,
+      prevNetMargin: null,
+      prevDebtRatio: null,
+      prevPbRatio: null,
+      prevRevenueGrowth: null,
+      prevFcf: null,
+      prices: { 2023: 40, 2024: 70, 2025: 80 },
+      dividends: { 2024: 2, 2025: 3 },
+      color: "#D4A843",
+      dataSource: null,
+      lastSyncedAt: null,
+    };
+    const comparison: NgxComparisonDataset = {
+      company,
+      peers: [
+        company,
+        { ...company, ticker: "ZENITHBANK", name: "Zenith Bank", prices: { 2023: 30, 2025: 60 } },
+      ],
+      years: [2023, 2024, 2025],
+      metrics: {
+        currentPrice: 80,
+        currentDividend: 3,
+        perf5Percent: "12.0",
+        perf10Percent: "N/D",
+        avgDividend: "2",
+        dividendYieldPercent: "3.75",
+        volatilityPercent: "10.0",
+        riskLevel: "Moyen",
+        score: 72,
+        signal: { label: "ACHAT", color: "#00aa00" },
+        historyDepth: 3,
+        confidence: "Moyenne",
+        signalSummary: "test",
+        signalReasons: [],
+        horizonScores: { court: 1, moyen: 1, long: 1 },
+        technicalScore: 50,
+        fundamentalScore: 50,
+        compositeScore: 72,
+        riskAnalysis: {
+          riskScore: 40,
+          riskTier: "Modéré",
+          pillars: [],
+          summary: "",
+          maxDrawdownPercent: null,
+          var95Percent: null,
+          var99Percent: null,
+          cvar95Percent: null,
+        },
+        technical: {
+          available: false,
+          points: 0,
+          rsi14: null,
+          sma10: null,
+          sma20: null,
+          sma50: null,
+          sma200: null,
+          macd: null,
+          maCross: "N/D",
+          shortTermScore: null,
+          notes: [],
+        },
+        sectorScore: 0,
+      } as NgxComparisonDataset["metrics"],
+    };
+    const data = {
+      page: {
+        ticker: "GTCO",
+        name: "GTCO",
+        series: [
+          { time: "2018-01-02", value: 10 },
+          { time: "2023-06-01", value: 40 },
+          { time: "2026-11-27", value: 80 },
+        ],
+      },
+      model: { score: { overall: 72, band: "A", policies: [{ score: 10 }] } },
+      fundamental: {
+        steps: [{ id: "presentation" }, { id: "performance" }],
+        performance: { years: [2024, 2025], revenueCagr: { cagr: 1, fromYear: 2024, toYear: 2025, span: 1 }, netIncomeCagr: { cagr: 1, fromYear: 2024, toYear: 2025, span: 1 } },
+        outlook: { synthesis: { items: [] }, peerCount: 2 },
+        valuation: { estimates: [1], skipped: [1], historicalPer: 8, forward: {} },
+        sector: { rows: [1], peersWithData: 2, peerCount: 2 },
+        dividends: { lines: [{ year: 2024 }, { year: 2025 }], missingYears: [2023], growthPercent: 10, growthCagrPercent: 5 },
+        policies: [1],
+        adapted: [1],
+        partial: [1],
+        unfavorable: [1],
+        insufficient: [1],
+      },
+      technical: { barsUsed: 200, signal: { label: "ACHAT", timingScore: 8, confidence: "Élevée" }, chartBars: [1], zones: [1], gaps: [], scenarios: [1], liquidity: { warningFr: null, warningEn: null } },
+      yearPrices: { 2023: 40, 2024: 70, 2025: 80 },
+      comparison,
+    } as unknown as NgxSheetData;
+
+    const visitor = presentNgxSheetData(data, viewerFromSession(null, true));
+    expect(visitor.comparison.peers).toEqual([]);
+    expect(visitor.comparison.years).toEqual([2025]);
+    expect(visitor.comparison.company.prices).toEqual({ 2025: 80 });
+    expect(visitor.comparison.company.per).toBe(0);
+    expect(visitor.comparison.company.roe).toBeNull();
+    expect(visitor.comparison.metrics.score).toBe(0);
+    expect(visitor.comparison.metrics.signal.label).toBe("CONSERVER");
+    expect(visitor.model.score.overall).toBeNull();
+    expect(visitor.technical.barsUsed).toBe(0);
+    expect(visitor.yearPrices).toEqual({ 2025: 80 });
+    // Historique graphe plafonné à 5 ans (asOf = 2026-11-27).
+    expect(visitor.page.series.map((p) => p.time)).toEqual(["2023-06-01", "2026-11-27"]);
+
+    const user = presentNgxSheetData(data, viewerFromSession("u1", true));
+    expect(user.comparison.peers).toHaveLength(2);
+    expect(user.comparison.metrics.score).toBe(72);
+    expect(user.model.score.overall).toBe(72);
   });
 });

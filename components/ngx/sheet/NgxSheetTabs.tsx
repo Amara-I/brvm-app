@@ -1,7 +1,7 @@
 "use client";
 
 // Onglets de la fiche NGX, mêmes clés et même rendu que la fiche BRVM :
-// Vue d'ensemble · Analyse fondamentale · Analyse Graphique.
+// Vue d'ensemble · Analyse fondamentale · Analyse Graphique · Projection future · Comparaison.
 // Les panneaux sont rendus côté serveur et passés tels quels ; seul l'onglet actif est monté
 // (le graphe ne se dessine pas dans un conteneur caché).
 
