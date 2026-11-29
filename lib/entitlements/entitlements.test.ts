@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { FEATURE_MIN_PLAN, planAllows } from "./features";
 import { capChartQueryForVisitor, isLockedChartRange } from "./chart-cap";
 import { enforceAnonGates, isAnonChartRangeAllowed } from "./plans";
-import { lastPositiveYear, slimCompanyForVisitor, presentCompaniesFullDataset, presentNgxBoardRows, presentDividendCalendar } from "./present";
+import { lastPositiveYear, slimCompanyForVisitor, visitorYears, presentCompaniesFullDataset, presentNgxBoardRows, presentDividendCalendar } from "./present";
 import { can, viewerFromSession } from "./viewer";
 import type { CompanyFullDataset } from "@/lib/api/companies-full-dataset";
 import type { NgxBoardRow } from "@/lib/markets/ngx-board-row";
@@ -191,6 +191,20 @@ describe("slimCompanyForVisitor", () => {
 
     const empty = slimCompanyForVisitor(sampleCompany({ dividends: {} }));
     expect(empty.dividends).toEqual({});
+  });
+});
+
+describe("visitorYears", () => {
+  it("garde l'année du cours ET l'exercice du dernier dividende (versé l'année suivante)", () => {
+    const slim = slimCompanyForVisitor(
+      sampleCompany({ prices: { 2024: 15000, 2025: 16000, 2026: 3575 }, dividends: { 2024: 1655, 2025: 1740 } })
+    );
+    expect(visitorYears([2023, 2024, 2025, 2026], slim)).toEqual([2025, 2026]);
+  });
+
+  it("une seule année quand cours et dividende tombent la même année", () => {
+    const slim = slimCompanyForVisitor(sampleCompany());
+    expect(visitorYears([2023, 2024, 2025], slim)).toEqual([2025]);
   });
 });
 

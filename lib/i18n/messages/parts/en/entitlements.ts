@@ -13,4 +13,6 @@ export const entitlements = {
   screenerFilters: "Advanced screener filters are reserved for accounts.",
   dividends: "Dividend history is reserved for accounts.",
   export: "Excel export is reserved for accounts.",
+  peers: "Sector peers are reserved for accounts.",
+  perspective: "The portfolio-type reading (scores, risk, 5-year performance) is reserved for accounts.",
 };
