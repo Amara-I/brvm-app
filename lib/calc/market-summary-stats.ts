@@ -86,7 +86,7 @@ export function computeMarketSummaryStats(
 export interface CompanyWithMetrics {
   co: CompaniesFullDataset["companies"][number];
   metrics: ReturnType<typeof calcMetrics> & {
-    /** Stade du timing technique (précoce, confirmé, trop tard). Absent si non calculé. */
+    /** Stade du timing technique (précoce, confirmé). Absent si non calculé. */
     signalStage?: TechnicalSignalPatch["stage"];
   };
 }

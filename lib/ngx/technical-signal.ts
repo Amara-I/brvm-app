@@ -22,7 +22,7 @@ export interface NgxTechnicalSignal {
   liquidityWarningEn: string | null;
   /** Clôtures lues. */
   bars: number;
-  /** Stade du timing (précoce, confirmé, trop tard). */
+  /** Stade du timing (précoce, confirmé). */
   stage: NonNullable<TechnicalAnalysis["signal"]["stage"]>;
 }
 

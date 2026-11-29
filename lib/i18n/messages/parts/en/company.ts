@@ -233,8 +233,6 @@ export const company = {
     stage: {
       early: "early",
       confirmed: "confirmed",
-      extended: "too late, wait for a pullback",
-      extendedDown: "too late to trim, wait for a rebound",
     },
     scoreVsTiming:
       "Quality score {score}/100 rates the company. The signal above is short-term price timing, not a restatement of the score.",

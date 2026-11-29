@@ -234,8 +234,6 @@ export const company = {
     stage: {
       early: "précoce",
       confirmed: "confirmé",
-      extended: "trop tard, attendre un repli",
-      extendedDown: "trop tard pour alléger, attendre un rebond",
     },
     scoreVsTiming:
       "Score qualité {score}/100 : qualité de la société. Le signal ci-dessus est le timing de court terme du cours, pas une reprise du score.",

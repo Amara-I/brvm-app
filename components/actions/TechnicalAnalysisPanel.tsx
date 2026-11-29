@@ -26,7 +26,6 @@ import type { ScenarioBias, ScenarioPlan, TechnicalAnalysis } from "@/lib/techni
 import LevelLegend, { type LevelLegendItem } from "@/components/charts/LevelLegend";
 import styles from "./TechnicalAnalysisPanel.module.css";
 import { keepNumbersTogether } from "@/lib/text/no-break";
-import { stageLabelKey } from "@/lib/technical-analysis/signal";
 
 function tagClass(kind: ScenarioChartMark["kind"]): string {
   if (kind === "target" || kind === "resistance") return styles.tagTarget;
@@ -257,7 +256,6 @@ export default function TechnicalAnalysisPanel({
   const isIndex = variant === "index";
   const nd = t("common.nd");
   const tone = signalOf(analysis.signal.label).color;
-  const stageKey = stageLabelKey(analysis.signal);
   const currency: PriceCurrency = analysis.currency ?? "XOF";
   const lang = locale === "en" ? "en" : "fr";
   const money = (value: number) => formatPrice(value, currency, lang);
@@ -325,10 +323,8 @@ export default function TechnicalAnalysisPanel({
           <span>
             {t("company.ta.confidence")} <ConfidenceDot value={analysis.signal.confidence} />
           </span>
-          {stageKey ? (
-            <span className={analysis.signal.stage === "extended" ? styles.stageLate : undefined}>
-              {t("company.ta.stageLine", { stage: t(`company.ta.stage.${stageKey}`) })}
-            </span>
+          {analysis.signal.stage && analysis.signal.stage !== "none" ? (
+            <span>{t("company.ta.stageLine", { stage: t(`company.ta.stage.${analysis.signal.stage}`) })}</span>
           ) : null}
         </div>
       </header>

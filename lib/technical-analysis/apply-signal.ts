@@ -14,7 +14,7 @@ export interface TechnicalSignalPatch {
   signalReasons: SignalReason[];
   liquidityWarningFr: string | null;
   liquidityWarningEn: string | null;
-  /** Stade du timing (précoce, confirmé, trop tard). */
+  /** Stade du timing (précoce, confirmé). */
   stage: NonNullable<TechnicalAnalysis["signal"]["stage"]>;
 }
 

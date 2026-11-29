@@ -84,13 +84,7 @@ export function decideSignal(
   if (confidence === "Faible" && !illiquid && (label === "ACHAT FORT" || label === "VENDRE")) {
     label = downgrade(label);
   }
-  const stage = entry
-    ? label === "CONSERVER"
-      ? entry.stage === "extended"
-        ? "extended"
-        : "none"
-      : entry.stage
-    : "none";
+  const stage = entry && label !== "CONSERVER" ? entry.stage : "none";
   return {
     label,
     timingScore: timing,
@@ -98,7 +92,6 @@ export function decideSignal(
     stage,
     entryKind: label === "CONSERVER" ? null : (entry?.kind ?? null),
     triggeredAt: label === "CONSERVER" ? null : (entry?.triggeredAt ?? null),
-    extensionAtr: entry?.extensionAtr ?? null,
   };
 }
 
@@ -131,17 +124,7 @@ function frDate(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
-/** Clé du libellé « Timing : … » ; « trop tard » distingue l'étirement à la hausse et à la baisse. */
-export function stageLabelKey(
-  signal: Pick<TechnicalAnalysis["signal"], "stage" | "extensionAtr">
-): "early" | "confirmed" | "extended" | "extendedDown" | null {
-  const stage = signal.stage ?? "none";
-  if (stage === "none") return null;
-  if (stage === "extended" && signal.extensionAtr != null && signal.extensionAtr < 0) return "extendedDown";
-  return stage;
-}
-
-/** Raisons de timing : déclencheur daté, stade précoce, ou « trop tard ». */
+/** Raisons de timing : déclencheur daté et stade précoce. */
 export function timingReasons(signal: TechnicalAnalysis["signal"]): SignalReason[] {
   const out: SignalReason[] = [];
   const buy = signal.label === "ACHAT" || signal.label === "ACHAT FORT";
@@ -163,30 +146,6 @@ export function timingReasons(signal: TechnicalAnalysis["signal"]): SignalReason
         "Signal précoce : le mouvement démarre, la tendance de fond n'est pas encore confirmée."
       )
     );
-  } else if (signal.stage === "extended") {
-    const atr = signal.extensionAtr == null ? null : Math.abs(signal.extensionAtr);
-    if (signal.extensionAtr != null && signal.extensionAtr < 0) {
-      // Étirement à la baisse : c'est la vente qui arrive trop tard (cours déjà sous sa moyenne).
-      out.push(
-        reason(
-          "neutre",
-          "ta.extendedDown",
-          `Trop tard pour alléger : le cours est déjà à ${atr!.toLocaleString("fr-FR")} ATR sous sa moyenne 20 séances. On attend un rebond technique avant de vendre.`,
-          { atr: atr! }
-        )
-      );
-    } else {
-      out.push(
-        reason(
-          "neutre",
-          "ta.extended",
-          atr == null
-            ? "Trop tard pour entrer : le cours a déjà bien avancé. On attend un repli vers la moyenne."
-            : `Trop tard pour entrer : le cours est déjà à ${atr.toLocaleString("fr-FR")} ATR au-dessus de sa moyenne 20 séances. On attend un repli.`,
-          atr == null ? undefined : { atr }
-        )
-      );
-    }
   }
   return out;
 }
