@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { BOURSEBOT_LIMITS, bourseBotModel, hasGatewayCredentials, isBourseBotEnabled } from "@/lib/boursebot/config";
 import { checkBourseBotRateLimit, clientIdentity, prepareChatMessages } from "@/lib/boursebot/request";
-import { buildBourseBotInstructions, parisToday } from "@/lib/boursebot/prompt";
+import { buildBourseBotInstructions, detectReplyLanguage, parisToday } from "@/lib/boursebot/prompt";
 import { answerChunks, type StreamPart } from "@/lib/boursebot/stream";
 import { getViewer } from "@/lib/entitlements/viewer";
 import { getI18n } from "@/lib/i18n/get-i18n";
@@ -64,7 +64,12 @@ export async function POST(request: NextRequest) {
     const deps = await createDefaultBourseBotDeps();
     result = streamText({
       model: bourseBotModel(),
-      instructions: buildBourseBotInstructions({ locale, visitor: viewer.gated, today }),
+      instructions: buildBourseBotInstructions({
+        locale,
+        visitor: viewer.gated,
+        today,
+        replyLanguage: detectReplyLanguage(prepared.messages[prepared.messages.length - 1]!.content),
+      }),
       messages: prepared.messages,
       tools: createBourseBotTools({ viewer, locale, today, deps }),
       stopWhen: isStepCount(BOURSEBOT_LIMITS.maxSteps),

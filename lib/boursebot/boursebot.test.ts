@@ -5,7 +5,7 @@ import { ANON_VIEWER, FULL_ACCESS_VIEWER } from "@/lib/entitlements/viewer";
 import { __resetRateLimitStateForTests } from "@/lib/security/rate-limit";
 import { BOURSEBOT_LIMITS, bourseBotModel, DEFAULT_BOURSEBOT_MODEL, hasGatewayCredentials, isBourseBotEnabled } from "./config";
 import { BOURSEBOT_MODULE_LINKS } from "./links";
-import { buildBourseBotInstructions, parisToday } from "./prompt";
+import { buildBourseBotInstructions, detectReplyLanguage, parisToday } from "./prompt";
 import { checkBourseBotRateLimit, clientIdentity, prepareChatMessages } from "./request";
 import { createBourseBotTools, type BourseBotDeps } from "./tools";
 import type { BrvmSheetLike, NgxSheetLike } from "./present";
@@ -98,7 +98,7 @@ describe("outils BourseBot", () => {
 
   it("companySnapshot membre : score, signal et ses indicateurs, ratios, source et séance", async () => {
     const tools = createBourseBotTools({ viewer: FULL_ACCESS_VIEWER, locale: "fr", today, deps: deps() });
-    const snap = await run<Record<string, any>>(tools, "companySnapshot", { ticker: "snts" });
+    const snap = await run<Record<string, any>>(tools, "companySnapshot", { company: "snts" });
     expect(snap).toMatchObject({ found: true, ticker: "SNTS", price: 3575, currency: "FCFA", source: "BRVM officiel", sessionDate: "2026-11-27", href: "/actions/SNTS" });
     expect(snap.score.value).toBe(72);
     expect(snap.signal).toMatchObject({ label: "ACHAT", confidence: "Élevée", trigger: "pullback", stage: "early" });
@@ -110,7 +110,7 @@ describe("outils BourseBot", () => {
   it("companySnapshot visiteur : ni score, ni signal, ni ratio (même pour un score ≥ 65)", async () => {
     const tools = createBourseBotTools({ viewer: ANON_VIEWER, locale: "fr", today, deps: deps() });
     for (const ticker of ["SNTS", "DANGCEM"]) {
-      const snap = await run<Record<string, unknown>>(tools, "companySnapshot", { ticker });
+      const snap = await run<Record<string, unknown>>(tools, "companySnapshot", { company: ticker });
       expect(snap.found).toBe(true);
       expect(snap.membersOnly).toBe(true);
       for (const field of MEMBER_FIELDS) expect(snap).not.toHaveProperty(field);
@@ -124,11 +124,17 @@ describe("outils BourseBot", () => {
 
   it("companySnapshot NGX membre, et N/D pour un ticker inconnu", async () => {
     const tools = createBourseBotTools({ viewer: FULL_ACCESS_VIEWER, locale: "fr", today, deps: deps() });
-    const snap = await run<Record<string, any>>(tools, "companySnapshot", { ticker: "DANGCEM" });
+    const snap = await run<Record<string, any>>(tools, "companySnapshot", { company: "DANGCEM" });
     expect(snap).toMatchObject({ exchange: "NGX", currency: "NGN", price: 480.5, href: "/marches/ngx/actions/DANGCEM" });
     expect(snap.score).toMatchObject({ value: 81, band: "HIGH" });
-    const missing = await run<Record<string, unknown>>(tools, "companySnapshot", { ticker: "XXXX" });
+    const missing = await run<Record<string, unknown>>(tools, "companySnapshot", { company: "XXXX" });
     expect(missing).toMatchObject({ found: false, value: "N/D" });
+  });
+
+  it("companySnapshot accepte un nom de société (recherche dans le catalogue)", async () => {
+    const tools = createBourseBotTools({ viewer: ANON_VIEWER, locale: "fr", today, deps: deps() });
+    const snap = await run<Record<string, any>>(tools, "companySnapshot", { company: "Sonatel" });
+    expect(snap).toMatchObject({ found: true, ticker: "SNTS", price: 3575, sessionDate: "2026-11-27" });
   });
 
   it("un chargeur en erreur donne N/D, jamais une exception", async () => {
@@ -141,7 +147,7 @@ describe("outils BourseBot", () => {
       today,
       deps: deps({ loadBrvmSheet: boom, loadNgxSheet: boom, marketOverview: boom, latestNews: boom, dividendEvents: boom, searchCatalog: boom }),
     });
-    expect(await run(tools, "companySnapshot", { ticker: "SNTS" })).toMatchObject({ found: false, value: "N/D" });
+    expect(await run(tools, "companySnapshot", { company: "SNTS" })).toMatchObject({ found: false, value: "N/D" });
     expect(await run(tools, "marketOverview", { exchange: "BRVM" })).toMatchObject({ sessionDate: "N/D", companiesCount: "N/D", capitalisation: "N/D" });
     expect(await run(tools, "latestNews", { limit: 3 })).toMatchObject({ found: false, value: "N/D" });
     expect(await run(tools, "searchCompanies", { query: "sona" })).toMatchObject({ found: false });
@@ -208,6 +214,14 @@ describe("instructions système", () => {
     expect(p).toContain("/inscription");
     expect(p).toMatch(/langue du dernier message/);
     expect(p).toMatch(/anglais par défaut/);
+  });
+
+  it("langue de réponse : détectée sur le dernier message et imposée", () => {
+    expect(detectReplyLanguage("What is the latest BRVM Composite level?")).toBe("en");
+    expect(detectReplyLanguage("Quel est le score de Sonatel ?")).toBe("fr");
+    expect(detectReplyLanguage("SNTS")).toBeNull();
+    const p = buildBourseBotInstructions({ locale: "fr", visitor: true, today: "2026-11-29", replyLanguage: "en" });
+    expect(p).toContain("est en ANGLAIS");
   });
 
   it("date du jour à Paris", () => {

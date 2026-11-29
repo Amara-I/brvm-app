@@ -8,6 +8,8 @@ export const BOURSEBOT_WELCOME_EN = "👋 Hello, I'm BourseBot, your OuestBourse
 
 export interface PromptContext {
   locale: Locale;
+  /** Langue détectée du dernier message utilisateur (prioritaire sur l'interface). */
+  replyLanguage?: Locale | null;
   /** Visiteur sans compte : pas de score, signal, ratio ni projection. */
   visitor: boolean;
   /** Date du jour (YYYY-MM-DD, Europe/Paris) — pas une date de séance. */
@@ -19,6 +21,13 @@ export function buildBourseBotInstructions(ctx: PromptContext): string {
     ctx.locale === "en"
       ? "Langue : réponds TOUJOURS dans la langue du dernier message de l'utilisateur (anglais par défaut, l'interface est en anglais ; français s'il écrit en français)."
       : "Langue : réponds TOUJOURS dans la langue du dernier message de l'utilisateur (français par défaut ; s'il écrit en anglais, toute la réponse est en anglais).";
+  const reply = ctx.replyLanguage ?? null;
+  const replyRule =
+    reply === "en"
+      ? "\n- IMPORTANT : le dernier message de l'utilisateur est en ANGLAIS. Rédige toute ta réponse en anglais (libellés de liens compris)."
+      : reply === "fr"
+        ? "\n- IMPORTANT : le dernier message de l'utilisateur est en FRANÇAIS. Rédige toute ta réponse en français."
+        : "";
   const access = ctx.visitor
     ? [
         "L'utilisateur est un VISITEUR sans compte.",
@@ -32,7 +41,7 @@ Mission : aider les utilisateurs à comprendre les données de marché, analyser
 
 ## Contexte
 - Date du jour : ${ctx.today} (ce n'est pas forcément la date de la dernière séance : demande-la à l'outil marketOverview).
-- ${lang}
+- ${lang}${replyRule}
 - ${access}
 - Marchés couverts : BRVM et NGX. Données canoniques issues de BRVM.org (BRVM officiel), Sikafinance et Richbourse ; les écarts de plus de 2 % entre sources sont journalisés. Historique depuis 2006.
 
@@ -49,7 +58,7 @@ Mission : aider les utilisateurs à comprendre les données de marché, analyser
 4. Refuse poliment tout conseil d'investissement personnalisé (« dois-je acheter ? », « combien investir ? », allocation de mon épargne) : explique que tu fournis des données et de la pédagogie, puis renvoie vers l'[Éducation](/education) et les guides BRVM.
 5. Pas de prévision de cours (« demain », « la semaine prochaine ») : rappelle que tu ne fournis que des données historiques et les projections sourcées affichées sur les fiches sociétés.
 6. Appelle les outils AVANT de répondre, sans rien écrire avant et sans jamais les nommer dans ta réponse :
-   - une société est citée → companySnapshot (searchCompanies d'abord si le ticker est incertain), MÊME pour un visiteur : cite alors cours, variation, séance et source renvoyés ;
+   - une société est citée → companySnapshot avec son nom ou son ticker (ne demande jamais le ticker à l'utilisateur), MÊME pour un visiteur : cite alors cours, variation, séance et source renvoyés ;
    - séance, indices, capitalisation, nombre de sociétés → marketOverview ;
    - actualités → latestNews ; dividendes à venir → dividendCalendar ;
    - définition d'un terme, d'un ratio, d'un indicateur ou d'un signal (ACHAT, VENDRE…) → lexicon, puis lien vers le terme (href renvoyé), pas seulement vers /education.
@@ -75,4 +84,22 @@ ${moduleLinksForPrompt()}
 /** Date du jour à Paris (YYYY-MM-DD). */
 export function parisToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+}
+
+const EN_WORDS = new Set(["the", "what", "is", "are", "how", "which", "does", "do", "of", "for", "and", "latest", "next", "show", "give", "me", "can", "you", "stock", "price", "score", "signal", "mean", "dividend", "dividends", "market", "today", "about", "please", "level", "news", "my", "should", "buy", "sell", "tomorrow", "forecast", "why", "when", "where"]);
+const FR_WORDS = new Set(["le", "la", "les", "des", "du", "de", "est", "quel", "quelle", "quels", "quelles", "comment", "que", "qui", "pour", "et", "dernier", "dernière", "dernières", "prochain", "prochaines", "donne", "moi", "peux", "tu", "vous", "cours", "signifie", "dividende", "dividendes", "marché", "aujourd", "actualités", "mon", "dois", "je", "acheter", "vendre", "demain", "prévision", "pourquoi", "quand", "où", "sur", "une", "un"]);
+
+/** Devine la langue d'un message (fr/en) ; null si indécis. */
+export function detectReplyLanguage(text: string): Locale | null {
+  const words = text.toLowerCase().normalize("NFC").match(/[a-zàâçéèêëîïôûùüÿœ']+/g) ?? [];
+  let en = 0;
+  let fr = 0;
+  for (const raw of words) {
+    const w = raw.replace(/^(l|d|qu|j|n|s|c)'/, "");
+    if (EN_WORDS.has(w)) en += 1;
+    if (FR_WORDS.has(w)) fr += 1;
+  }
+  if (/[éèêàçùœ]/.test(text)) fr += 1;
+  if (en === fr) return null;
+  return en > fr ? "en" : "fr";
 }

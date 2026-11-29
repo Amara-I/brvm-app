@@ -105,21 +105,40 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
 
     companySnapshot: tool({
       description:
-        "Fiche résumée d'une société : cours, variation, séance, source, dernier dividende ; pour les membres aussi score /100, signal et ses indicateurs (raisons, RSI, moyennes mobiles, stade), ratios clés.",
-      inputSchema: z.object({ ticker: tickerSchema, exchange: exchangeSchema.optional().describe("BRVM par défaut") }),
-      execute: async ({ ticker, exchange }) => {
-        const t = ticker.toUpperCase();
-        const order: Array<"BRVM" | "NGX"> = exchange ? [exchange] : ["BRVM", "NGX"];
-        for (const ex of order) {
-          if (ex === "BRVM") {
-            const sheet = await safe(() => deps.loadBrvmSheet(t), null);
-            if (sheet) return brvmSnapshot(sheet, viewer);
-          } else {
-            const sheet = await safe(() => deps.loadNgxSheet(t), null);
-            if (sheet) return ngxSnapshot(sheet, viewer);
+        "Fiche résumée d'une société (nom OU ticker accepté, ex. « Sonatel » ou « SNTS ») : cours, variation, séance, source, dernier dividende ; pour les membres aussi score /100, signal et ses indicateurs (raisons, RSI, moyennes mobiles, stade), ratios clés.",
+      inputSchema: z.object({
+        company: z.string().trim().min(1).max(80).describe("Nom ou ticker de la société"),
+        exchange: exchangeSchema.optional().describe("Place si connue (BRVM ou NGX)"),
+      }),
+      execute: async ({ company, exchange }) => {
+        const load = async (ticker: string, ex?: "BRVM" | "NGX") => {
+          const order: Array<"BRVM" | "NGX"> = ex ? [ex] : ["BRVM", "NGX"];
+          for (const place of order) {
+            if (place === "BRVM") {
+              const sheet = await safe(() => deps.loadBrvmSheet(ticker), null);
+              if (sheet) return brvmSnapshot(sheet, viewer);
+            } else {
+              const sheet = await safe(() => deps.loadNgxSheet(ticker), null);
+              if (sheet) return ngxSnapshot(sheet, viewer);
+            }
           }
+          return null;
+        };
+        const asTicker = company.toUpperCase();
+        if (/^[A-Z0-9._-]{2,16}$/.test(asTicker)) {
+          const direct = await load(asTicker, exchange);
+          if (direct) return direct;
         }
-        return { found: false, ticker: t, value: ND, hint: "Ticker inconnu : essayer searchCompanies." };
+        // Sinon : recherche par nom dans le catalogue du site (premier titre trouvé).
+        const docs = await safe(() => deps.searchCatalog(), [] as SiteSearchDocument[]);
+        const hit = deps
+          .searchSite(docs, company)
+          .find((d) => d.kind === "stock" && d.code && (!exchange || (d.exchange ?? "BRVM") === exchange));
+        if (hit?.code) {
+          const viaSearch = await load(hit.code.toUpperCase(), (hit.exchange as "BRVM" | "NGX" | undefined) ?? exchange);
+          if (viaSearch) return viaSearch;
+        }
+        return { found: false, query: company, value: ND, hint: "Société introuvable : demander une précision ou essayer searchCompanies." };
       },
     }),
 
