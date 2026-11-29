@@ -9,6 +9,80 @@ import { buildBourseBotInstructions, detectReplyLanguage, parisToday } from "./p
 import { checkBourseBotRateLimit, clientIdentity, prepareChatMessages } from "./request";
 import { createBourseBotTools, type BourseBotDeps } from "./tools";
 import type { BrvmSheetLike, NgxSheetLike } from "./present";
+import type { ScreenRow } from "./screen";
+import type { ValuationSource } from "./valuation";
+
+function screenRow(over: Partial<ScreenRow> & Pick<ScreenRow, "ticker" | "name">): ScreenRow {
+  return {
+    exchange: "BRVM",
+    sector: "Finances",
+    country: "Côte d'Ivoire",
+    price: 1000,
+    dayChangePercent: 0,
+    perf1yPercent: 10,
+    perf5yPercent: 40,
+    perf3mPercent: null,
+    marketCapBn: 100,
+    yieldPercent: 5,
+    per: 8,
+    pbr: 1.5,
+    roePercent: 15,
+    score: 60,
+    signal: "CONSERVER",
+    signalConfidence: "Moyenne",
+    signalStage: null,
+    horizons: { court: 50, moyen: 60, long: 70 },
+    policies: null,
+    hasFundamentals: true,
+    sessionDate: "2026-11-27",
+    source: "BRVM officiel",
+    ...over,
+  };
+}
+
+const BRVM_ROWS: ScreenRow[] = [
+  screenRow({ ticker: "SNTS", name: "Sonatel", sector: "Télécommunications", country: "Sénégal", price: 25000, score: 72, signal: "ACHAT", signalConfidence: "Élevée", yieldPercent: 7.2, per: 7.6, marketCapBn: 2500, dayChangePercent: 1.2, perf1yPercent: 18, horizons: { court: 55, moyen: 70, long: 82 } }),
+  screenRow({ ticker: "ORAC", name: "Orange Côte d'Ivoire", sector: "Télécommunications", price: 14000, score: 66, signal: "ACHAT FORT", yieldPercent: 6.1, per: 11, marketCapBn: 2100, dayChangePercent: -0.5, horizons: { court: 75, moyen: 66, long: 60 } }),
+  screenRow({ ticker: "SGBC", name: "Société Générale CI", sector: "Finances", score: 58, signal: "CONSERVER", yieldPercent: 8.4, per: 6.2, marketCapBn: 1000, dayChangePercent: 3.1 }),
+  screenRow({ ticker: "SIVC", name: "Erium CI", sector: "Industrie", score: 31, signal: "VENDRE", yieldPercent: 0, per: null, marketCapBn: 20, dayChangePercent: -4.5, perf1yPercent: -35 }),
+];
+
+const NGX_ROWS: ScreenRow[] = [
+  screenRow({ ticker: "DANGCEM", name: "Dangote Cement", exchange: "NGX", sector: "Industrial Goods", country: null, price: 480.5, score: 81, signal: "ACHAT", yieldPercent: 4.2, per: 12.3, marketCapBn: 8100, horizons: null, policies: { CROISSANCE: 77, RENTE: 64, TRADING: 40, CROISSANCE_MAX: 70 }, perf3mPercent: 6 }),
+  screenRow({ ticker: "ZENITHBANK", name: "Zenith Bank", exchange: "NGX", sector: "Financial Services", country: null, price: 50, score: 69, signal: "CONSERVER", yieldPercent: 9.5, per: 3.1, marketCapBn: 1500, horizons: null, policies: { CROISSANCE: 60, RENTE: 88, TRADING: 52, CROISSANCE_MAX: 66 } }),
+];
+
+const valuationSource: ValuationSource = {
+  ticker: "SNTS",
+  name: "Sonatel",
+  exchange: "BRVM",
+  price: 25000,
+  sessionDate: "2026-11-27",
+  analysis: {
+    staleAccountsYear: null,
+    valuation: {
+      summary: { verdict: "BELOW", low: 27000, high: 33000, mid: 30000, gapToMidPercent: -16.7, methods: 2 },
+      estimates: [
+        { method: "SECTOR_PER", value: 27000, priceGapPercent: -7.4, lowConfidence: false },
+        { method: "DDM", value: 33000, priceGapPercent: -24.2, lowConfidence: false },
+      ],
+      skipped: [],
+      rangeMode: "range",
+      historicalPer: { median: 9.1, n: 5, fromYear: 2020, toYear: 2024 },
+      forward: {
+        baseYear: 2025, baseEps: 3200, baseDps: 1800, basePer: 7.8, baseYieldPercent: 7.2, growthRawPercent: 8, growthClippedPercent: 8,
+        growthFromYear: 2022, growthToYear: 2025, payoutPercent: 56, dpsMode: "payout", historicalPer: null, gordonK: 0.1, splitAdjusted: false,
+        calendarYear: 2026,
+        years: [{ year: 2026, currentYearEstimate: true, eps: 3456, dps: 1935, forwardPer: 7.2, forwardYieldPercent: 7.7 }],
+        fairValues: [], rangeMode: "range", low: 29000, high: 34000, mid: 31500, gapToMidPercent: -20.6, skipReason: null, gordonSkipReason: null,
+      },
+    },
+    policies: [{ type: "RENTE", verdict: "FAVORABLE", criteria: [], evaluated: 4, okCount: 4 }],
+    adapted: ["RENTE"], partial: [], unfavorable: [], insufficient: [],
+    dividends: { lines: [], yearsPaid: { paid: 5, window: 5, known: 5 }, growthPercent: 20, currentYieldPercent: 7.2, currentDps: 1800, currentDpsYear: 2025, lastFiscalYear: 2025, currentStatus: "CONFIRMED", missingYears: [], payoutPercent: 56, growthCagrPercent: 4.7 },
+    performance: { revenueCagr: { cagr: 6.1, fromYear: 2021, toYear: 2025, span: 4 }, netIncomeCagr: { cagr: 7.9, fromYear: 2021, toYear: 2025, span: 4 }, roePercent: 38, latestNetMarginPercent: 22 } as never,
+  } as never,
+};
 
 const brvmSheet: BrvmSheetLike = {
   company: {
@@ -81,6 +155,8 @@ function deps(overrides: Partial<BourseBotDeps> = {}): BourseBotDeps {
       { ticker: "ORAC", name: "Orange CI", year: 2025, amount: 900, yieldPercent: 5, exDate: "2026-12-10", paymentDate: null, source: "SIKAFINANCE" },
     ],
     lexicon: (q) => (q.toLowerCase().includes("vendre") ? [{ title: "Signal OuestBourse", definition: "Le signal…", href: "/education/plateforme/signal-ouestbourse" }] : []),
+    screenUniverse: async (ex) => (ex === "NGX" ? { exchange: "NGX", rows: NGX_ROWS, asOf: "2026-11-27" } : { exchange: "BRVM", rows: BRVM_ROWS, asOf: "2026-11-27" }),
+    loadValuation: async (t, ex) => (t === "SNTS" && ex === "BRVM" ? valuationSource : null),
     ...overrides,
   };
 }
@@ -189,9 +265,13 @@ describe("instructions système", () => {
     expect(p).toContain("Tu es BourseBot");
     expect(p).toContain("N/D");
     expect(p).toContain("Source : BRVM officiel · Séance");
-    expect(p).toMatch(/conseil d'investissement personnalisé/);
+    expect(p).toMatch(/pas un conseil personnalisé/);
     expect(p).toMatch(/Pas de prévision/);
-    expect(p).toMatch(/indicateurs qui le sous-tendent/);
+    expect(p).toMatch(/score \/100 et la confiance/);
+    expect(p).toMatch(/Ne refuse JAMAIS/);
+    expect(p).toContain("screenStocks");
+    expect(p).toContain("companyValuation");
+    expect(p).toMatch(/Croissance Max/);
     expect(p).toContain("[Screener BRVM](/screener)");
     expect(p).toContain("/calendrier-dividendes");
     expect(p).toMatch(/Tutoie|tutoie/);
@@ -282,5 +362,138 @@ describe("garde-fous", () => {
     expect(hasGatewayCredentials({} as NodeJS.ProcessEnv)).toBe(false);
     expect(hasGatewayCredentials({ AI_GATEWAY_API_KEY: "k" } as unknown as NodeJS.ProcessEnv)).toBe(true);
     expect(hasGatewayCredentials({} as NodeJS.ProcessEnv, new Headers({ "x-vercel-oidc-token": "t" }))).toBe(true);
+  });
+});
+
+describe("outils d'analyse des données (screener, classements, comparaison, valorisation)", () => {
+  const today = "2026-11-29";
+  const member = () => createBourseBotTools({ viewer: FULL_ACCESS_VIEWER, locale: "fr", today, deps: deps() });
+  const visitor = () => createBourseBotTools({ viewer: ANON_VIEWER, locale: "fr", today, deps: deps() });
+  const GATED_KEYS = /"(score|signal|signalConfidence|per|pbr|roePercent|perf5yPercent|perf3mPercent|portfolioFit)"/;
+
+  it("screenStocks membre : signaux ACHAT classés par score, avec chiffres, séance et liens", async () => {
+    const out = await run<Record<string, any>>(member(), "screenStocks", { exchange: "BRVM", signals: ["ACHAT", "ACHAT FORT"], limit: 8 });
+    expect(out.found).toBe(true);
+    expect(out.source).toBe("Screener OuestBourse");
+    expect(out.asOf).toEqual({ BRVM: "2026-11-27" });
+    expect(out.results.map((r: { ticker: string }) => r.ticker)).toEqual(["SNTS", "ORAC"]);
+    expect(out.results[0]).toMatchObject({ score: 72, signal: "ACHAT", signalConfidence: "Élevée", per: 7.6, yieldPercent: 7.2, href: "/actions/SNTS", currency: "FCFA" });
+    expect(out.screenerHref).toBe("/screener");
+  });
+
+  it("screenStocks : filtres combinés (secteur sans accent, rendement, PER) et tri", async () => {
+    const out = await run<Record<string, any>>(member(), "screenStocks", { exchange: "BRVM", sector: "telecom", minYield: 6.5, limit: 8 });
+    expect(out.results.map((r: { ticker: string }) => r.ticker)).toEqual(["SNTS"]);
+    const cheap = await run<Record<string, any>>(member(), "screenStocks", { exchange: "ALL", maxPer: 8, sortBy: "per", limit: 8 });
+    expect(cheap.results.map((r: { ticker: string }) => r.ticker)).toEqual(["ZENITHBANK", "SGBC", "SNTS"]);
+    expect(cheap.asOf).toEqual({ BRVM: "2026-11-27", NGX: "2026-11-27" });
+  });
+
+  it("screenStocks par type de portefeuille : Rente (rendement, VENDRE exclu), Trading (signaux ACHAT), NGX = note du Screener NGX", async () => {
+    const rente = await run<Record<string, any>>(member(), "screenStocks", { exchange: "ALL", portfolioType: "RENTE", limit: 8 });
+    expect(rente.portfolioType).toBe("RENTE");
+    expect(rente.method).toMatch(/Rente/);
+    const tickers = rente.results.map((r: { ticker: string }) => r.ticker);
+    expect(tickers).not.toContain("SIVC");
+    expect(tickers[0]).toBe("ZENITHBANK"); // note Rente NGX 88
+    const trading = await run<Record<string, any>>(member(), "screenStocks", { exchange: "BRVM", portfolioType: "TRADING", limit: 8 });
+    expect(trading.results.map((r: { ticker: string }) => r.ticker)).toEqual(["ORAC", "SNTS"]); // horizon court 75 > 55
+    expect(trading.results[0].portfolioFit).toBe(75);
+  });
+
+  it("screenStocks visiteur : critères publics seulement, aucun champ de membre", async () => {
+    const out = await run<Record<string, any>>(visitor(), "screenStocks", { exchange: "BRVM", minYield: 6, limit: 8 });
+    expect(out.found).toBe(true);
+    expect(out.visitorLimited).toBe(true);
+    expect(out.results.map((r: { ticker: string }) => r.ticker)).toEqual(["SNTS", "ORAC", "SGBC"]); // tri par capitalisation
+    expect(JSON.stringify(out.results)).not.toMatch(GATED_KEYS);
+    expect(out.note).toContain("/inscription");
+  });
+
+  it("screenStocks visiteur : un critère ou un tri de membre ne renvoie aucun classement (pas de fuite du score)", async () => {
+    for (const input of [
+      { exchange: "BRVM", minScore: 65 },
+      { exchange: "BRVM", signals: ["ACHAT"] },
+      { exchange: "BRVM", sortBy: "score" },
+      { exchange: "ALL", portfolioType: "RENTE" },
+      { exchange: "NGX", maxPer: 10 },
+    ]) {
+      const out = await run<Record<string, any>>(visitor(), "screenStocks", { limit: 8, ...input });
+      expect(out.membersOnly).toBe(true);
+      expect(out.blockedCriteria.length).toBeGreaterThan(0);
+      expect(out).not.toHaveProperty("results");
+      expect(JSON.stringify(out)).not.toMatch(/SNTS|ORAC|DANGCEM/);
+    }
+  });
+
+  it("marketRankings : classements de membre, et publics pour un visiteur", async () => {
+    const top = await run<Record<string, any>>(member(), "marketRankings", { kind: "topScores", exchange: "BRVM", limit: 2 });
+    expect(top.results.map((r: { ticker: string }) => r.ticker)).toEqual(["SNTS", "ORAC"]);
+    const sells = await run<Record<string, any>>(member(), "marketRankings", { kind: "sellSignals", exchange: "BRVM", limit: 5 });
+    expect(sells.results.map((r: { ticker: string }) => r.ticker)).toEqual(["SIVC"]);
+    const dist = await run<Record<string, any>>(member(), "marketRankings", { kind: "signalDistribution", exchange: "BRVM", limit: 5 });
+    expect(dist.distribution).toMatchObject({ "ACHAT FORT": 1, ACHAT: 1, CONSERVER: 1, VENDRE: 1 });
+    expect(dist.companies).toBe(4);
+
+    const gated = await run<Record<string, any>>(visitor(), "marketRankings", { kind: "buySignals", exchange: "BRVM", limit: 5 });
+    expect(gated).toMatchObject({ membersOnly: true });
+    expect(JSON.stringify(gated)).not.toMatch(/SNTS|ORAC/);
+    const gainers = await run<Record<string, any>>(visitor(), "marketRankings", { kind: "topGainers", exchange: "BRVM", limit: 2 });
+    expect(gainers.results.map((r: { ticker: string }) => r.ticker)).toEqual(["SGBC", "SNTS"]);
+    expect(JSON.stringify(gainers.results)).not.toMatch(GATED_KEYS);
+    expect(gainers.asOf).toBe("2026-11-27");
+  });
+
+  it("compareCompanies : noms ou tickers, BRVM et NGX, introuvables signalés ; visiteur sans champ de membre", async () => {
+    const out = await run<Record<string, any>>(member(), "compareCompanies", { companies: ["Sonatel", "orange cote d'ivoire", "DANGCEM", "Inconnue SA"] });
+    expect(out.companies.map((c: { ticker: string }) => c.ticker)).toEqual(["SNTS", "ORAC", "DANGCEM"]);
+    expect(out.companies[2]).toMatchObject({ exchange: "NGX", currency: "NGN", score: 81, href: "/marches/ngx/actions/DANGCEM" });
+    expect(out.missing).toEqual(["Inconnue SA"]);
+    const anon = await run<Record<string, any>>(visitor(), "compareCompanies", { companies: ["SNTS", "ORAC"] });
+    expect(anon.companies).toHaveLength(2);
+    expect(JSON.stringify(anon.companies)).not.toMatch(GATED_KEYS);
+  });
+
+  it("companyValuation membre : fourchette, méthodes, projection 2026–2028 et types de portefeuille", async () => {
+    const out = await run<Record<string, any>>(member(), "companyValuation", { company: "SNTS" });
+    expect(out).toMatchObject({ found: true, ticker: "SNTS", price: 25000, href: "/actions/SNTS", membersOnly: false });
+    expect(out.fairValue).toMatchObject({ low: 27000, high: 33000, mid: 30000, gapToMidPercent: -16.7 });
+    expect(out.fairValue.methods[0].method).toBe("PER du secteur");
+    expect(out.forward.years[0]).toMatchObject({ year: 2026, eps: 3456, dps: 1935, forwardPer: 7.2 });
+    expect(out.portfolioTypes[0]).toEqual({ type: "RENTE", verdict: "adapté", criteriaMet: "4/4" });
+    const byName = await run<Record<string, any>>(member(), "companyValuation", { company: "Sonatel" });
+    expect(byName.ticker).toBe("SNTS");
+    expect(await run(member(), "companyValuation", { company: "XXXX" })).toMatchObject({ found: false, value: "N/D" });
+  });
+
+  it("companyValuation visiteur : rien n'est chargé ni renvoyé", async () => {
+    let loaded = false;
+    const tools = createBourseBotTools({
+      viewer: ANON_VIEWER,
+      locale: "fr",
+      today,
+      deps: deps({
+        loadValuation: async () => {
+          loaded = true;
+          return valuationSource;
+        },
+      }),
+    });
+    const out = await run<Record<string, any>>(tools, "companyValuation", { company: "SNTS" });
+    expect(out.membersOnly).toBe(true);
+    expect(out.note).toContain("/inscription");
+    expect(loaded).toBe(false);
+    expect(JSON.stringify(out)).not.toMatch(/27000|3456|fairValue|forward/);
+  });
+
+  it("univers en erreur : N/D, jamais une exception", async () => {
+    const boom = async () => {
+      throw new Error("db down");
+    };
+    const tools = createBourseBotTools({ viewer: FULL_ACCESS_VIEWER, locale: "fr", today, deps: deps({ screenUniverse: boom, loadValuation: boom }) });
+    expect(await run(tools, "screenStocks", { exchange: "BRVM", limit: 5 })).toMatchObject({ found: false, value: "N/D" });
+    expect(await run(tools, "marketRankings", { kind: "topScores", exchange: "BRVM", limit: 5 })).toMatchObject({ found: false, value: "N/D" });
+    expect(await run(tools, "compareCompanies", { companies: ["SNTS", "ORAC"] })).toMatchObject({ found: false });
+    expect(await run(tools, "companyValuation", { company: "SNTS" })).toMatchObject({ found: false, value: "N/D" });
   });
 });

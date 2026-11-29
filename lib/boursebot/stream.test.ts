@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
-import { answerChunks, BourseBotStreamError, type StreamPart } from "./stream";
+import { answerChunks, BOURSEBOT_TOOL_MARK, BourseBotStreamError, stripToolMarks, type StreamPart } from "./stream";
 
 async function* from(parts: StreamPart[]) {
   for (const p of parts) yield p;
 }
 
-async function collect(parts: StreamPart[]) {
+async function collect(parts: StreamPart[], opts: { toolMark?: boolean } = {}) {
   const out: string[] = [];
-  for await (const c of answerChunks(from(parts), "[interrompu]")) out.push(c);
+  for await (const c of answerChunks(from(parts), "[interrompu]", opts)) out.push(c);
   return out.join("");
 }
 
@@ -36,4 +36,32 @@ it("erreur avant tout texte : exception ; après du texte : mention d'interrupti
       { type: "error", error: new Error("x") },
     ])
   ).toBe("Début[interrompu]");
+});
+
+it("marqueur « analyse des données » : un seul, avant le texte, retiré côté widget", async () => {
+  const parts: StreamPart[] = [
+    { type: "start-step" },
+    { type: "tool-call" },
+    { type: "finish-step" },
+    { type: "start-step" },
+    { type: "tool-call" },
+    { type: "tool-call" },
+    { type: "finish-step" },
+    { type: "start-step" },
+    { type: "text-delta", text: "Top 3" },
+    { type: "finish-step" },
+  ];
+  const text = await collect(parts, { toolMark: true });
+  expect(text).toBe(`${BOURSEBOT_TOOL_MARK}Top 3`);
+  expect(stripToolMarks(text)).toBe("Top 3");
+  expect(await collect(parts)).toBe("Top 3");
+});
+
+it("données consultées puis erreur ou aucune réponse : mention d'interruption, pas d'exception", async () => {
+  expect(
+    await collect([{ type: "start-step" }, { type: "tool-call" }, { type: "finish-step" }, { type: "error", error: new Error("x") }], { toolMark: true })
+  ).toBe(`${BOURSEBOT_TOOL_MARK}[interrompu]`);
+  expect(await collect([{ type: "start-step" }, { type: "tool-call" }, { type: "finish-step" }], { toolMark: true })).toBe(
+    `${BOURSEBOT_TOOL_MARK}[interrompu]`
+  );
 });

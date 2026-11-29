@@ -227,6 +227,16 @@
   margin-top: 3px;
 }
 
+.olist {
+  padding-left: 1.4em;
+}
+
+.olist li::marker {
+  color: var(--bb-gold);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .msg strong {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -277,6 +287,18 @@
 .dots {
   display: inline-flex;
   gap: 4px;
+}
+
+.typing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.analysing {
+  color: var(--c-textdim, #5a6b61);
+  font-size: 0.78rem;
+  letter-spacing: 0.01em;
 }
 
 .dots i {

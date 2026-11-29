@@ -48,7 +48,15 @@ export default function BourseBotMarkdown({ text, onNavigate }: { text: string; 
   return (
     <>
       {blocks.map((block, i) =>
-        block.kind === "ul" ? (
+        block.kind === "ol" ? (
+          <ol key={i} className={`${styles.list} ${styles.olist}`} start={block.start}>
+            {block.items.map((item, j) => (
+              <li key={j}>
+                <Inline nodes={item} onNavigate={onNavigate} />
+              </li>
+            ))}
+          </ol>
+        ) : block.kind === "ul" ? (
           <ul key={i} className={styles.list}>
             {block.items.map((item, j) => (
               <li key={j}>

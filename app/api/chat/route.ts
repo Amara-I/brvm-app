@@ -1,5 +1,7 @@
 // POST /api/chat — BourseBot, assistant conversationnel OuestBourse.
 // Réponse en flux texte (text/plain). Aucune conversation n'est stockée.
+// Pendant la consultation des données (appels d'outils), un marqueur de contrôle
+// (BOURSEBOT_TOOL_MARK) est envoyé : le widget affiche « Analyse des données… ».
 // Sans authentification AI Gateway (clé ou OIDC), répond 503 « unavailable »
 // et le widget affiche « BourseBot indisponible pour le moment ».
 
@@ -73,6 +75,8 @@ export async function POST(request: NextRequest) {
       messages: prepared.messages,
       tools: createBourseBotTools({ viewer, locale, today, deps }),
       stopWhen: isStepCount(BOURSEBOT_LIMITS.maxSteps),
+      // Dernière étape : plus d'appel d'outil, le modèle rédige sa réponse avec les données lues.
+      prepareStep: ({ stepNumber }) => (stepNumber >= BOURSEBOT_LIMITS.maxSteps - 1 ? { toolChoice: "none" as const } : {}),
       temperature: BOURSEBOT_LIMITS.temperature,
       // Réflexion minimale : réponses plus rapides et moins de jetons facturés.
       reasoning: "minimal",
@@ -92,7 +96,7 @@ export async function POST(request: NextRequest) {
   // inaccessible (clé invalide, crédits épuisés…) renvoie alors un 503 propre.
   const encoder = new TextEncoder();
   const interrupted = locale === "en" ? "\n\n_(Answer interrupted.)_" : "\n\n_(Réponse interrompue.)_";
-  const chunks = answerChunks(result.fullStream as AsyncIterable<StreamPart>, interrupted);
+  const chunks = answerChunks(result.fullStream as AsyncIterable<StreamPart>, interrupted, { toolMark: true });
   let first: IteratorResult<string>;
   try {
     first = await chunks.next();

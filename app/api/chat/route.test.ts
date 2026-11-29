@@ -79,10 +79,25 @@ it("diffuse la réponse texte avec les instructions et les outils", async () => 
   expect(res.status).toBe(200);
   expect(res.headers.get("content-type")).toContain("text/plain");
   expect(res.headers.get("cache-control")).toBe("no-store");
-  expect(await res.text()).toBe("Bonjour !");
+  // Marqueur « analyse des données » (appel d'outil) puis le texte de la réponse finale.
+  expect(await res.text()).toBe("\u001eBonjour !");
   const opts = m.streamText.mock.calls[0]![0] as Record<string, any>;
   expect(opts.instructions).toContain("VISITEUR");
-  expect(Object.keys(opts.tools).sort()).toEqual(["companySnapshot", "dividendCalendar", "latestNews", "lexicon", "marketOverview", "searchCompanies"]);
+  expect(Object.keys(opts.tools).sort()).toEqual([
+    "companySnapshot",
+    "companyValuation",
+    "compareCompanies",
+    "dividendCalendar",
+    "latestNews",
+    "lexicon",
+    "marketOverview",
+    "marketRankings",
+    "screenStocks",
+    "searchCompanies",
+  ]);
+  // Dernière étape : appel d'outil interdit, le modèle rédige.
+  expect(opts.prepareStep({ stepNumber: 0 })).toEqual({});
+  expect(opts.prepareStep({ stepNumber: 5 })).toEqual({ toolChoice: "none" });
   expect(opts.messages).toEqual(question.messages);
 });
 
