@@ -18,6 +18,8 @@ import { buildNgxFundamentalAnalysis, yearEndPrices } from "@/lib/fundamental/ng
 import { ngxTechnicalAnalysis } from "@/lib/ngx/technical-signal";
 import type { TechnicalAnalysis } from "@/lib/technical-analysis/types";
 import type { RatioRowLike } from "@/lib/ngx/fundamentals";
+import { loadNgxComparisonDataset } from "./ngx-comparison";
+import type { NgxComparisonDataset } from "@/lib/ngx/comparison";
 import { loadNgxCompany, type NgxCompanyPage } from "./ngx-browse";
 
 const isoDay = (d: Date | null | undefined): string | null => (d ? d.toISOString().slice(0, 10) : null);
@@ -80,6 +82,8 @@ export interface NgxSheetData {
   technical: TechnicalAnalysis;
   /** Dernière clôture de chaque année (rendement historique des dividendes). */
   yearPrices: Record<number, number>;
+  /** Onglets Projection future et Comparaison (pairs du même groupe sectoriel). */
+  comparison: NgxComparisonDataset;
 }
 
 /** Toutes les sociétés NGX actives avec leurs comptes, dividendes et dernier cours. */
@@ -90,6 +94,7 @@ async function loadNgxUniverseUncached(): Promise<NgxUniverse> {
       id: true,
       ticker: true,
       name: true,
+      color: true,
       isin: true,
       description: true,
       listedSince: true,
@@ -133,6 +138,7 @@ async function loadNgxUniverseUncached(): Promise<NgxUniverse> {
     return {
       ticker: c.ticker,
       name: c.name,
+      color: c.color,
       sectorSlug: c.sector.slug,
       sectorName: c.sector.name,
       board: boardOf(c.profileMeta),
@@ -256,5 +262,11 @@ export async function loadNgxSheet(ticker: string): Promise<NgxSheetData | null>
   });
   const fundamental = buildNgxFundamentalAnalysis({ company: me, model, universe, universeMetrics, series, today, rawYearEndPrices });
   const technical = ngxTechnicalAnalysis(series);
-  return { page, model, fundamental, technical, yearPrices: yearEndPrices(series) };
+  const yearPrices = yearEndPrices(series);
+  const comparison = await loadNgxComparisonDataset({
+    company: me,
+    universeMetrics,
+    ownYearPrices: yearPrices,
+  });
+  return { page, model, fundamental, technical, yearPrices, comparison };
 }
