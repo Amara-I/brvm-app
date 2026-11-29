@@ -1,5 +1,6 @@
-// Score de timing −100…100 : tendance (lente) + retournement de momentum (rapide)
-// − pénalité d'extension. Il ne décide plus seul du libellé : l'entrée vient d'un
+// Score de timing −100…100 : tendance (lente) + retournement de momentum (rapide).
+// Pas de pénalité d'extension (« trop tard » retiré) : un cours loin de sa moyenne
+// n'est plus pénalisé. Il ne décide plus seul du libellé : l'entrée vient d'un
 // déclencheur daté (entry-triggers.ts). Le score sert à réserver ACHAT FORT / VENDRE
 // aux déclencheurs confirmés par la tendance, et aux probabilités des scénarios.
 // Aucune donnée inventée : un indicateur absent ne compte pas.
@@ -8,10 +9,6 @@ import { computeEmaSeries, computeRsi } from "@/lib/charts/technical-indicators"
 import type { PriceBar, StructureSnapshot } from "./types";
 
 export interface TimingParams {
-  /** Écart à l'EMA20 (en ATR) au-delà duquel le mouvement est jugé étiré. */
-  extensionAtr: number;
-  /** Course depuis l'extrême de 40 séances (en ATR) au-delà de laquelle c'est « tard ». */
-  runupAtr: number;
   /** Pondération de la composante momentum (retournements). */
   momentumWeight: number;
   /** Pondération de la composante tendance. */
@@ -19,8 +16,6 @@ export interface TimingParams {
 }
 
 export const DEFAULT_TIMING_PARAMS: TimingParams = {
-  extensionAtr: 2.5,
-  runupAtr: 7,
   momentumWeight: 1,
   trendWeight: 1,
 };
@@ -32,12 +27,6 @@ export interface TimingAssessment {
   trend: number;
   /** Composante momentum (retournements, cassures). */
   momentum: number;
-  /** Pénalité d'extension appliquée (toujours ≥ 0, retirée dans le sens du score). */
-  penalty: number;
-  /** (clôture − EMA20) / ATR14, signé. */
-  extensionAtr: number | null;
-  /** Course depuis l'extrême opposé des 40 dernières séances, en ATR (≥ 0). */
-  runupAtr: number | null;
   breakout: "up" | "down" | null;
 }
 
@@ -74,9 +63,6 @@ export function assessTiming(
     score: 0,
     trend: 0,
     momentum: 0,
-    penalty: 0,
-    extensionAtr: null,
-    runupAtr: null,
     breakout: null,
   };
   const last = structure.lastClose;
@@ -92,7 +78,6 @@ export function assessTiming(
   const e20 = lastOf(ema20);
   const e50 = lastOf(ema50);
   const e50p = lastOf(ema50, 5);
-  const atr = structure.atr14 != null && structure.atr14 > 0 ? structure.atr14 : null;
 
   // ── Tendance (lente) ────────────────────────────────────────────────────
   let trend = 0;
@@ -163,25 +148,7 @@ export function assessTiming(
 
   const raw = params.trendWeight * trend + params.momentumWeight * momentum;
 
-  // ── Extension (« trop tard ») ───────────────────────────────────────────
-  let extensionAtr: number | null = null;
-  let runupAtr: number | null = null;
-  let penalty = 0;
-  if (atr != null && e20 != null) {
-    extensionAtr = Math.round(((last - e20) / atr) * 10) / 10;
-    const window = values.slice(Math.max(0, n - 40));
-    const ref = raw >= 0 ? Math.min(...window) : Math.max(...window);
-    runupAtr = Math.round((Math.abs(last - ref) / atr) * 10) / 10;
-    const dir = sign(raw);
-    const stretch = dir * extensionAtr;
-    if (stretch > params.extensionAtr) penalty += Math.min(30, (stretch - params.extensionAtr) * 12);
-    if (dir !== 0 && runupAtr > params.runupAtr) penalty += Math.min(20, (runupAtr - params.runupAtr) * 5);
-  }
+  const score = Math.max(-100, Math.min(100, Math.round(raw)));
 
-  const dir = sign(raw);
-  let score = raw - dir * penalty;
-  if (dir !== 0 && sign(score) !== dir) score = 0;
-  score = Math.max(-100, Math.min(100, Math.round(score)));
-
-  return { score, trend, momentum, penalty: Math.round(penalty), extensionAtr, runupAtr, breakout };
+  return { score, trend, momentum, breakout };
 }

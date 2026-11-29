@@ -113,12 +113,9 @@ export interface TechnicalSignal {
   confidence: ConfidenceLevel;
   /**
    * Stade du mouvement : `early` (retournement, tendance pas encore confirmée),
-   * `confirmed`, `extended` (déjà étiré : trop tard pour entrer, on attend un repli), `none`.
-   * Absent sur d'anciens objets.
+   * `confirmed`, `none`. Absent sur d'anciens objets.
    */
-  stage?: "early" | "confirmed" | "extended" | "none";
-  /** (clôture − EMA20) / ATR14. */
-  extensionAtr?: number | null;
+  stage?: "early" | "confirmed" | "none";
   /** Déclencheur du signal : repli terminé, cassure de base, sortie de survente/surachat. */
   entryKind?: "pullback" | "breakout" | "reversal" | null;
   /** Séance du déclencheur. */

@@ -48,7 +48,7 @@ const ENGINES: Record<string, Engine> = {
     analyzePriceHistory(ex === "NGX" ? ngxSignalWindow(full) : sliceForCacheRange(full, "SPARK")).signal.label,
 };
 
-/** `proposed@holdSessions=10;extensionAtr=3` : réglages alternatifs des déclencheurs. */
+/** `proposed@holdSessions=10;pullbackRsi=35` : réglages alternatifs des déclencheurs. */
 function variant(name: string): Engine | undefined {
   if (!name.startsWith("proposed@")) return undefined;
   const params: EntryParams = { ...DEFAULT_ENTRY_PARAMS };

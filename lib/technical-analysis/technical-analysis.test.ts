@@ -135,14 +135,31 @@ describe("signal technique", () => {
     expect(reasons[0]!.text).toContain("fin d'un repli");
   });
 
-  it("n'entre pas dans une course déjà étirée : CONSERVER, « trop tard »", () => {
-    const stretched = analyzePriceHistory(trend(180, 1000, 8));
-    expect(stretched.signal.label).toBe("CONSERVER");
-    expect(stretched.signal.stage).toBe("extended");
-    expect(signalReasons(stretched).some((r) => r.code === "ta.extended")).toBe(true);
-    const falling = analyzePriceHistory(trend(180, 5000, -8));
-    expect(falling.signal.label).toBe("CONSERVER");
-    expect(falling.signal.stage).toBe("extended");
+  it("pas de règle « trop tard » : un cours étiré garde son signal", () => {
+    // Base serrée, cassure, puis une course franche loin de l'EMA20 : le signal d'achat reste.
+    const base: number[] = [];
+    for (let i = 0; i < 200; i++) base.push(1000 + ((i * 7) % 13) - 6);
+    const run = [...base, 1012, 1030, 1050, 1075, 1100];
+    const up = analyzePriceHistory(closes(run));
+    expect(["ACHAT FORT", "ACHAT"]).toContain(up.signal.label);
+    expect(up.signal.entryKind).toBe("breakout");
+    expect(up.signal.stage).not.toBe("extended");
+    // Même chose à la baisse : la vente n'est pas retirée parce que le cours est loin sous sa moyenne.
+    const drop = [...base, 987, 970, 950, 925, 900];
+    const down = analyzePriceHistory(closes(drop));
+    expect(["ALLÉGER", "VENDRE"]).toContain(down.signal.label);
+    expect(down.signal.entryKind).toBe("breakout");
+    for (const a of [up, down]) {
+      expect(signalReasons(a).some((r) => (r.code as string).startsWith("ta.extended"))).toBe(false);
+      expect(signalReasons(a).some((r) => r.text.includes("Trop tard"))).toBe(false);
+    }
+  });
+
+  it("tendance linéaire sans déclencheur : CONSERVER sans stade", () => {
+    for (const a of [analyzePriceHistory(trend(180, 1000, 8)), analyzePriceHistory(trend(180, 5000, -8))]) {
+      expect(a.signal.label).toBe("CONSERVER");
+      expect(a.signal.stage).toBe("none");
+    }
   });
 
   it("lit la cassure d'une base serrée dans les deux sens", () => {
@@ -381,3 +398,4 @@ describe("devise des libellés (FCFA BRVM, ₦ NGX)", () => {
     expect(analyzePriceHistoryCached(points).currency).toBe("XOF");
   });
 });
+

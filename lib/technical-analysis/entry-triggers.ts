@@ -1,8 +1,9 @@
 // Déclencheurs d'entrée : le signal ACHAT / ALLÉGER naît d'un événement daté
 // (repli terminé dans une tendance, cassure d'une base serrée, sortie de survente),
 // pas de l'accumulation de moyennes déjà croisées. Il reste affiché `holdSessions`
-// séances, sauf si le cours casse le niveau du déclencheur, si la tendance s'inverse,
-// ou s'il s'étire trop loin de sa moyenne (« trop tard » : on attend un repli).
+// séances, sauf si le cours casse le niveau du déclencheur ou si la tendance s'inverse.
+// Pas de règle « trop tard » : un cours éloigné de sa moyenne garde son signal
+// (le backtest montrait que ces titres faisaient mieux que la moyenne).
 //
 // Réglages validés par backtest sur l'historique BRVM et NGX
 // (scripts/signals/backtest-signal-timing.ts).
@@ -11,13 +12,11 @@ import { computeEmaSeries } from "@/lib/charts/technical-indicators";
 import type { PriceBar } from "./types";
 
 export type EntryKind = "pullback" | "breakout" | "reversal";
-export type EntryStage = "early" | "confirmed" | "extended" | "none";
+export type EntryStage = "early" | "confirmed" | "none";
 
 export interface EntryParams {
   /** Séances pendant lesquelles un déclencheur reste valable. */
   holdSessions: number;
-  /** Écart maximal à l'EMA20 (en ATR) pour entrer ; au-delà, c'est trop tard. */
-  extensionAtr: number;
   /** RSI(14) minimal touché pendant le repli (achat) — symétrique pour la vente. */
   pullbackRsi: number;
   /** Amplitude maximale (en ATR) des 20 séances précédentes pour une « base serrée ». */
@@ -26,7 +25,6 @@ export interface EntryParams {
 
 export const DEFAULT_ENTRY_PARAMS: EntryParams = {
   holdSessions: 15,
-  extensionAtr: 2,
   pullbackRsi: 40,
   baseRangeAtr: 6,
 };
@@ -40,8 +38,6 @@ export interface EntryState {
   triggeredAt: string | null;
   /** Séances écoulées depuis le déclencheur. */
   sessionsSince: number | null;
-  /** (clôture − EMA20) / ATR14, signé. */
-  extensionAtr: number | null;
   /** Tendance EMA20/EMA50 : 1 haussière, −1 baissière, 0 indécise. */
   trend: 1 | 0 | -1;
 }
@@ -52,7 +48,6 @@ const NONE: EntryState = {
   stage: "none",
   triggeredAt: null,
   sessionsSince: null,
-  extensionAtr: null,
   trend: 0,
 };
 
@@ -183,23 +178,15 @@ export function detectEntry(bars: PriceBar[], params: EntryParams = DEFAULT_ENTR
 
   const last = n - 1;
   const trend = trendAt(last);
-  const a = atr[last];
-  const ema = e20[last];
-  const extensionAtr = a != null && a > 0 && ema != null ? Math.round(((c[last]! - ema) / a) * 10) / 10 : null;
-  const stretched = (dir: number) => extensionAtr != null && dir * extensionAtr > params.extensionAtr;
-  // Pas de déclencheur actif : on signale seulement une tendance déjà étirée (« trop tard »).
-  if (side === 0) return { ...NONE, extensionAtr, trend, stage: trend !== 0 && stretched(trend) ? "extended" : "none" };
-  const base = {
+  if (side === 0) return { ...NONE, trend };
+  // Tendance retournée contre le déclencheur : il ne vaut plus.
+  if (trend === -side) return { ...NONE, trend };
+  return {
+    side,
     kind,
     triggeredAt: bars[at]?.time ?? null,
     sessionsSince: last - at,
-    extensionAtr,
     trend,
+    stage: trend === side ? "confirmed" : "early",
   };
-  // Tendance retournée contre le déclencheur : il ne vaut plus.
-  if (trend === -side) return { ...NONE, extensionAtr, trend };
-  if (stretched(side)) {
-    return { ...base, side: 0, stage: "extended" };
-  }
-  return { ...base, side, stage: trend === side ? "confirmed" : "early" };
 }
