@@ -1,0 +1,28 @@
+export const boursebot = {
+  launcher: "Ouvrir BourseBot, l’assistant OuestBourse",
+  title: "BourseBot",
+  subtitle: "Assistant OuestBourse",
+  welcome: "👋 Bonjour, je suis BourseBot, votre assistant OuestBourse.",
+  welcomeLead:
+    "Je vous aide à lire les données de marché, les signaux et les modules de la plateforme. Je ne donne pas de conseil personnalisé.",
+  suggestions: "Suggestions",
+  chips: {
+    score: "Quel est le score de Sonatel ?",
+    highYield: "Comment filtrer les titres à fort rendement ?",
+    sell: "Que signifie le signal VENDRE ?",
+    forecast: "Donne-moi une prévision pour demain",
+  },
+  placeholder: "Posez votre question…",
+  inputLabel: "Votre question pour BourseBot",
+  send: "Envoyer",
+  close: "Fermer BourseBot",
+  reset: "Nouvelle conversation",
+  thinking: "BourseBot rédige…",
+  unavailable: "BourseBot indisponible pour le moment.",
+  rateLimited: "Trop de questions d’affilée. Réessayez dans quelques minutes.",
+  tooLong: "Question trop longue ({max} caractères maximum).",
+  error: "Une erreur est survenue. Réessayez.",
+  disclaimer: "Données historiques sourcées · pas de conseil en investissement.",
+  you: "Vous",
+  bot: "BourseBot",
+} as const;
