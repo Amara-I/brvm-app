@@ -1,3 +1,4 @@
+import { PRIMARY_MARKET_CODE, findMarket } from "@/lib/markets/registry";
 // Métadonnées structurelles des indices (famille, composition) — pas de chiffres.
 // Les niveaux / variations viennent exclusivement de `market_indices` en base.
 
@@ -136,8 +137,9 @@ export function isHeadlineIndex(code: string): boolean {
 }
 
 /** Indices mis en avant sur la vue d'ensemble d'une place. */
-export function isHeadlineIndexForExchange(code: string, exchange: string = "BRVM"): boolean {
-  if (exchange === "NGX") return code.toUpperCase() === "NGX_ASI";
+export function isHeadlineIndexForExchange(code: string, exchange: string = PRIMARY_MARKET_CODE): boolean {
+  const market = findMarket(exchange);
+  if (market?.live && !market.primary) return code.toUpperCase() === market.indices.headlineCode;
   return isHeadlineIndex(code);
 }
 

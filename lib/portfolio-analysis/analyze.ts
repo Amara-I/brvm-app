@@ -1,3 +1,5 @@
+import type { ListingCurrency } from "@/lib/markets/listing-scope";
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import { resolveTechnicalPlan, type PriceBar, type TechnicalSetup } from "@/lib/analysis/technical-plan";
 import { XOF_PER_EUR } from "@/lib/markets/fx";
 import { isInvestorProfileComplete, riskPercentForProfile, type InvestorCriteria } from "./criteria";
@@ -47,8 +49,8 @@ export type CoherenceCode =
 export interface AnalysisHoldingInput {
   ticker: string;
   name: string;
-  market: "BRVM" | "NGX";
-  currency: "XOF" | "NGN";
+  market: LiveMarketCode;
+  currency: ListingCurrency;
   sector: string;
   country: string;
   quantity: number;
@@ -94,8 +96,8 @@ export interface Proposal {
 export interface HoldingAnalysis {
   ticker: string;
   name: string;
-  market: "BRVM" | "NGX";
-  currency: "XOF" | "NGN";
+  market: LiveMarketCode;
+  currency: ListingCurrency;
   sector: string;
   country: string;
   quantity: number;
@@ -198,7 +200,7 @@ export function analyzePortfolio(input: AnalysisInput): PortfolioAnalysis {
   }
 
   const setups = new Map(input.setups.map((setup) => [setup.ticker.toUpperCase(), setup]));
-  const toFcfa = (currency: "XOF" | "NGN") => (amount: number) => amountToFcfa(amount, currency, ngnPerEur);
+  const toFcfa = (currency: ListingCurrency) => (amount: number) => amountToFcfa(amount, currency, ngnPerEur);
 
   const drafts: Draft[] = input.holdings.map((holding) => {
     const convert = toFcfa(holding.currency);

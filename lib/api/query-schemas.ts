@@ -1,4 +1,5 @@
 // Schémas Zod de validation des paramètres de requête des API routes.
+import { LIVE_MARKET_CODES, PRIMARY_MARKET_CODE } from "@/lib/markets/registry";
 import { z } from "zod";
 
 /// GET /api/companies — liste avec filtres secteur/pays, tri, pagination.
@@ -12,7 +13,7 @@ export const companiesListQuerySchema = z.object({
   sortBy: z.enum(["name", "ticker", "mktcap", "per", "listedSince"]).default("name"),
   sortDir: z.enum(["asc", "desc"]).default("asc"),
   /// Place. Défaut BRVM : l'API historique ne mélange pas la NGX.
-  exchange: z.enum(["BRVM", "NGX"]).default("BRVM"),
+  exchange: z.enum(LIVE_MARKET_CODES).default(PRIMARY_MARKET_CODE),
 });
 export type CompaniesListQuery = z.infer<typeof companiesListQuerySchema>;
 
@@ -23,7 +24,7 @@ export const projectionsQuerySchema = z.object({
 
 /// GET /api/market/news — pagination simple.
 export const newsListQuerySchema = z.object({
-  exchange: z.enum(["BRVM", "NGX"]).optional(),
+  exchange: z.enum(LIVE_MARKET_CODES).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(10),
   /// Filtre optionnel sur une société précise (ticker).
@@ -41,4 +42,4 @@ export const chartSeriesQuerySchema = z.object({
 export type ChartSeriesQuery = z.infer<typeof chartSeriesQuerySchema>;
 
 /** Périmètre explicite, sans modifier le contrat historique BRVM. */
-export const marketScopeQuerySchema = z.object({ exchange: z.enum(["BRVM", "NGX"]).default("BRVM") });
+export const marketScopeQuerySchema = z.object({ exchange: z.enum(LIVE_MARKET_CODES).default(PRIMARY_MARKET_CODE) });

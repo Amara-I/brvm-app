@@ -1,3 +1,4 @@
+import { coerceLiveMarket, marketSheetHref } from "@/lib/markets/registry";
 import type { ListingExchange } from "./listing-scope";
 
 export interface CoverageInput {
@@ -19,7 +20,7 @@ export function listingCoverage(row: CoverageInput, today = new Date().toISOStri
   const targetStart = `${Math.min(2006, year - 20)}-01-01`;
   return {
     ticker: row.ticker, exchange: row.exchange,
-    href: row.exchange === "NGX" ? `/marches/ngx/actions/${encodeURIComponent(row.ticker)}` : `/actions/${encodeURIComponent(row.ticker)}`,
+    href: marketSheetHref(coerceLiveMarket(row.exchange), row.ticker),
     firstDate: row.firstDate, lastDate: row.lastDate, priceCount: row.priceCount,
     historyTargetStart: targetStart,
     // Une première date ancienne ne prouve pas la continuité journalière/mensuelle.

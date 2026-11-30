@@ -2,6 +2,7 @@
 
 // Comparaison multi-titres — porté depuis le dashboard marché vers la fiche société.
 
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import { useEffect, useMemo, useState } from "react";
 import {
   ResponsiveContainer,
@@ -80,7 +81,7 @@ export default function CompanyComparisonPanel({
   companies: CompanyFullDataset[];
   years: number[];
   signalPatches?: Record<string, TechnicalSignalPatch>;
-  market?: "BRVM" | "NGX";
+  market?: LiveMarketCode;
 }) {
   const { t, format, labels, locale } = useI18n();
   const nd = t("common.nd");

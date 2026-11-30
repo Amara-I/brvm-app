@@ -18,6 +18,7 @@
 // `/api/cron/enrich-history` restent appelables à la main.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { LIVE_MARKET_CODES } from "@/lib/markets/registry";
 import { NextRequest, NextResponse } from "next/server";
 import { dailyIngestBudgetMs, runDailyAfterClose, type DailyFollowUpSummary } from "@/lib/cron/daily-follow-up";
 import { runFullIngestion } from "@/lib/ingestion/run-full-ingestion";
@@ -56,7 +57,7 @@ export async function GET(request: NextRequest) {
     revalidateMarketIndicesCache();
     // Clôtures BRVM + NGX du jour : derniers cours et jeu marché BRVM (companies-full)
     // relus dès la requête suivante, au lieu d'attendre l'expiration du cache.
-    revalidateQuotesAfterWrite({ markets: ["BRVM", "NGX"] });
+    revalidateQuotesAfterWrite({ markets: [...LIVE_MARKET_CODES] });
     console.log(
       `[ingest] http done durationMs=${summary.durationMs} incomplete=${summary.incomplete} stoppedAt=${summary.stoppedAt ?? "-"} budgetMs=${summary.budgetMs} followUp=${followUp.steps.map((s) => `${s.name}:${s.skipped ? "skip" : s.durationMs}`).join(",")}`
     );

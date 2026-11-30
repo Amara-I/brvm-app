@@ -1,3 +1,4 @@
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import Link from "next/link";
 import { getI18n } from "@/lib/i18n/get-i18n";
 import type { TFunc } from "@/lib/i18n/create-i18n";
@@ -254,7 +255,7 @@ function MarketCard({
   format,
   missing,
 }: {
-  market: "BRVM" | "NGX";
+  market: LiveMarketCode;
   assessment: MarketAssessment;
   t: TFunc;
   format: FormatApi;

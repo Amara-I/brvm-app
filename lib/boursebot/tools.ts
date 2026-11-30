@@ -6,6 +6,15 @@ import type { Viewer } from "@/lib/entitlements/viewer";
 import type { Locale } from "@/lib/i18n/config";
 import type { SiteSearchDocument } from "@/lib/search/types";
 import { dataSourceLabel } from "@/lib/api/data-source-label";
+import {
+  LIVE_MARKET_CODES,
+  PRIMARY_MARKET_CODE,
+  isPrimaryMarket,
+  liveMarketsWith,
+  marketCurrencyLabel,
+  marketRoutes,
+  type LiveMarketCode,
+} from "@/lib/markets/registry";
 import { PORTFOLIO_TYPE_IDS } from "@/lib/portfolio-types/constants";
 import { brvmSnapshot, ngxSnapshot, ND, type BrvmSheetLike, type NgxSheetLike } from "./present";
 import {
@@ -74,10 +83,10 @@ export interface BourseBotDeps {
   searchSite(documents: SiteSearchDocument[], query: string): SiteSearchDocument[];
   loadBrvmSheet(ticker: string): Promise<BrvmSheetLike | null>;
   loadNgxSheet(ticker: string): Promise<NgxSheetLike | null>;
-  marketOverview(exchange: "BRVM" | "NGX"): Promise<MarketOverviewRaw>;
-  latestNews(opts: { ticker?: string; exchange?: "BRVM" | "NGX"; limit: number }): Promise<NewsRow[]>;
+  marketOverview(exchange: LiveMarketCode): Promise<MarketOverviewRaw>;
+  latestNews(opts: { ticker?: string; exchange?: LiveMarketCode; limit: number }): Promise<NewsRow[]>;
   /** Événements de dividende déjà filtrés par les droits du lecteur. */
-  dividendEvents(exchange: "BRVM" | "NGX", viewer: Viewer): Promise<DividendEventRow[]>;
+  dividendEvents(exchange: LiveMarketCode, viewer: Viewer): Promise<DividendEventRow[]>;
   lexicon(query: string, locale: Locale): LexiconHit[];
   /** Univers complet d'une place (mêmes calculs que les Screeners) ; les droits sont appliqués par les outils. */
   screenUniverse(exchange: Exchange): Promise<ScreenUniverse>;
@@ -85,7 +94,9 @@ export interface BourseBotDeps {
   loadValuation(ticker: string, exchange: Exchange): Promise<ValuationSource | null>;
 }
 
-const exchangeSchema = z.enum(["BRVM", "NGX"]);
+const exchangeSchema = z.enum(LIVE_MARKET_CODES);
+/** Places interrogées par BourseBot (registre : fonctionnalité `boursebot`). */
+const BOT_MARKETS: readonly LiveMarketCode[] = liveMarketsWith("boursebot");
 const tickerSchema = z
   .string()
   .trim()
@@ -121,7 +132,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
           .searchSite(docs, query)
           .filter((d) => d.kind === "stock")
           .slice(0, 5)
-          .map((d) => ({ ticker: d.code ?? null, name: d.title, exchange: d.exchange ?? "BRVM", sector: d.subtitle ?? null, href: d.href }));
+          .map((d) => ({ ticker: d.code ?? null, name: d.title, exchange: d.exchange ?? PRIMARY_MARKET_CODE, sector: d.subtitle ?? null, href: d.href }));
         return hits.length > 0 ? { found: true, results: hits } : { found: false, results: [], value: ND };
       },
     }),
@@ -134,10 +145,10 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
         exchange: exchangeSchema.optional().describe("Place si connue (BRVM ou NGX)"),
       }),
       execute: async ({ company, exchange }) => {
-        const load = async (ticker: string, ex?: "BRVM" | "NGX") => {
-          const order: Array<"BRVM" | "NGX"> = ex ? [ex] : ["BRVM", "NGX"];
+        const load = async (ticker: string, ex?: LiveMarketCode) => {
+          const order: Array<LiveMarketCode> = ex ? [ex] : [...BOT_MARKETS];
           for (const place of order) {
-            if (place === "BRVM") {
+            if (isPrimaryMarket(place)) {
               const sheet = await safe(() => deps.loadBrvmSheet(ticker), null);
               if (sheet) return brvmSnapshot(sheet, viewer);
             } else {
@@ -156,9 +167,9 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
         const docs = await safe(() => deps.searchCatalog(), [] as SiteSearchDocument[]);
         const hit = deps
           .searchSite(docs, company)
-          .find((d) => d.kind === "stock" && d.code && (!exchange || (d.exchange ?? "BRVM") === exchange));
+          .find((d) => d.kind === "stock" && d.code && (!exchange || (d.exchange ?? PRIMARY_MARKET_CODE) === exchange));
         if (hit?.code) {
-          const viaSearch = await load(hit.code.toUpperCase(), (hit.exchange as "BRVM" | "NGX" | undefined) ?? exchange);
+          const viaSearch = await load(hit.code.toUpperCase(), (hit.exchange as LiveMarketCode | undefined) ?? exchange);
           if (viaSearch) return viaSearch;
         }
         return { found: false, query: company, value: ND, hint: "Société introuvable : demander une précision ou essayer searchCompanies." };
@@ -168,7 +179,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
     marketOverview: tool({
       description:
         "Dernière séance d'une place : indices (valeur, variation, date, source), nombre de sociétés actives, de secteurs et capitalisation totale.",
-      inputSchema: z.object({ exchange: exchangeSchema.default("BRVM") }),
+      inputSchema: z.object({ exchange: exchangeSchema.default(PRIMARY_MARKET_CODE) }),
       execute: async ({ exchange }) => {
         const raw = await safe(() => deps.marketOverview(exchange), {
           indices: [],
@@ -177,7 +188,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
           capitalisationBn: null,
         } as MarketOverviewRaw);
         const sessionDate = raw.indices.reduce<string | null>((max, i) => (!max || i.date > max ? i.date : max), null);
-        const currency = exchange === "NGX" ? "NGN" : "FCFA";
+        const currency = marketCurrencyLabel(exchange);
         return {
           exchange,
           currency,
@@ -193,7 +204,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
           companiesCount: raw.companiesCount ?? ND,
           sectorsCount: raw.sectorsCount ?? ND,
           capitalisation: raw.capitalisationBn != null && raw.capitalisationBn > 0 ? { value: round(raw.capitalisationBn), unit: `Mds ${currency}` } : ND,
-          href: exchange === "NGX" ? "/marches/ngx" : "/marche",
+          href: marketRoutes(exchange).overview,
         };
       },
     }),
@@ -219,7 +230,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
     dividendCalendar: tool({
       description:
         "Calendrier des dividendes : prochaines échéances (détachement / paiement) à partir d'aujourd'hui, ou les plus récentes. Filtre optionnel par ticker.",
-      inputSchema: z.object({ exchange: exchangeSchema.default("BRVM"), ticker: tickerSchema.optional() }),
+      inputSchema: z.object({ exchange: exchangeSchema.default(PRIMARY_MARKET_CODE), ticker: tickerSchema.optional() }),
       execute: async ({ exchange, ticker }) => {
         const all = await safe(() => deps.dividendEvents(exchange, viewer), [] as DividendEventRow[]);
         const t = ticker?.toUpperCase();
@@ -230,7 +241,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
           .filter((e) => when(e) && when(e) < today)
           .sort((a, b) => (when(a) > when(b) ? -1 : 1));
         const pick = (upcoming.length > 0 ? upcoming : recent).slice(0, 8);
-        const currency = exchange === "NGX" ? "NGN" : "FCFA";
+        const currency = marketCurrencyLabel(exchange);
         return {
           exchange,
           currency,
@@ -247,7 +258,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
             source: dataSourceLabel(e.source),
           })),
           visitorLimited: viewer.gated,
-          href: exchange === "NGX" ? "/marches/ngx/dividendes" : "/calendrier-dividendes",
+          href: marketRoutes(exchange).dividends,
         };
       },
     }),
@@ -256,7 +267,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
       description:
         "Screener OuestBourse (BRVM et/ou NGX) : filtre et classe les titres selon des critères (secteur, pays, rendement, capitalisation, perf. 1 an, variation du jour ; membres : score, signal, PER, PBR, ROE, type de portefeuille Croissance / Rente / Trading / Croissance Max). Renvoie la liste classée avec chiffres, séance et lien de fiche. À utiliser pour toute question « quels titres… », « donne-moi une sélection », « selon le screener ».",
       inputSchema: z.object({
-        exchange: z.enum(["BRVM", "NGX", "ALL"]).default("BRVM").describe("Place ; ALL = BRVM + NGX"),
+        exchange: z.enum([...LIVE_MARKET_CODES, "ALL"]).default(PRIMARY_MARKET_CODE).describe("Place ; ALL = BRVM + NGX"),
         sector: z.string().trim().max(60).optional().describe("Secteur (texte partiel, ex. banque, télécom, agriculture, Financial Services)"),
         country: z.string().trim().max(40).optional().describe("Pays BRVM (ex. Côte d'Ivoire, Sénégal)"),
         minYield: z.number().min(0).max(100).optional().describe("Rendement du dividende minimum, en %"),
@@ -280,13 +291,13 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
       }),
       execute: async (input) => {
         const criteria = input as ScreenCriteria;
-        const places: Exchange[] = input.exchange === "ALL" ? ["BRVM", "NGX"] : [input.exchange];
+        const places: Exchange[] = input.exchange === "ALL" ? [...BOT_MARKETS] : [input.exchange];
         const universes = await Promise.all(
           places.map((ex) => safe(() => deps.screenUniverse(ex), { exchange: ex, rows: [], asOf: null } as ScreenUniverse))
         );
         const rows = universes.flatMap((u) => u.rows);
         const out = screenRows(rows, criteria, viewer);
-        const links = places.map((ex) => (ex === "NGX" ? "/marches/ngx/screener" : "/screener"));
+        const links = places.map((ex) => marketRoutes(ex).screener);
         const asOf = Object.fromEntries(universes.map((u) => [u.exchange, u.asOf ?? ND]));
         if (out.blockedCriteria.length > 0) {
           return {
@@ -320,7 +331,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
         "Classements de la plateforme pour une place : meilleurs / moins bons scores, signaux ACHAT ou VENDRE, répartition des signaux (membres) ; plus fortes hausses / baisses du jour, meilleures / pires perf. 1 an, meilleurs rendements, plus grosses capitalisations (tous).",
       inputSchema: z.object({
         kind: z.enum(RANKING_KINDS),
-        exchange: exchangeSchema.default("BRVM"),
+        exchange: exchangeSchema.default(PRIMARY_MARKET_CODE),
         sector: z.string().trim().max(60).optional(),
         limit: z.number().int().min(1).max(15).default(5),
       }),
@@ -333,9 +344,9 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
         const base = {
           source: "OuestBourse",
           exchange,
-          currency: exchange === "NGX" ? "NGN" : "FCFA",
+          currency: marketCurrencyLabel(exchange),
           asOf: universe.asOf ?? ND,
-          href: exchange === "NGX" ? "/marches/ngx" : "/marche",
+          href: marketRoutes(exchange).overview,
         };
         if (kind === "signalDistribution") {
           const scoped = bySector(universe.rows, sector);
@@ -354,7 +365,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
       }),
       execute: async ({ companies }) => {
         const universes = await Promise.all(
-          (["BRVM", "NGX"] as const).map((ex) => safe(() => deps.screenUniverse(ex), { exchange: ex, rows: [], asOf: null } as ScreenUniverse))
+          BOT_MARKETS.map((ex) => safe(() => deps.screenUniverse(ex), { exchange: ex, rows: [], asOf: null } as ScreenUniverse))
         );
         const { found, missing } = findRows(universes.flatMap((u) => u.rows), companies);
         return {
@@ -383,10 +394,10 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
         const docs = await safe(() => deps.searchCatalog(), [] as SiteSearchDocument[]);
         const hit = deps
           .searchSite(docs, company)
-          .find((d) => d.kind === "stock" && d.code && (!exchange || (d.exchange ?? "BRVM") === exchange));
-        if (hit?.code) candidates.push({ ticker: hit.code.toUpperCase(), exchange: (hit.exchange as Exchange | undefined) ?? "BRVM" });
+          .find((d) => d.kind === "stock" && d.code && (!exchange || (d.exchange ?? PRIMARY_MARKET_CODE) === exchange));
+        if (hit?.code) candidates.push({ ticker: hit.code.toUpperCase(), exchange: (hit.exchange as Exchange | undefined) ?? PRIMARY_MARKET_CODE });
         for (const c of candidates) {
-          for (const place of c.exchange ? [c.exchange] : (["BRVM", "NGX"] as const)) {
+          for (const place of c.exchange ? [c.exchange] : BOT_MARKETS) {
             const src = await safe(() => deps.loadValuation(c.ticker, place), null);
             if (src) return presentValuation(src, viewer);
           }

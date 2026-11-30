@@ -1,5 +1,6 @@
 // GET/POST /api/alerts — alertes de seuil de cours (compte connecté).
 
+import { onLiveExchanges } from "@/lib/markets/listing-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { PriceAlertDirection, PriceAlertStatus } from "@prisma/client";
@@ -84,7 +85,7 @@ export async function POST(request: NextRequest) {
   const ticker = parsed.data.ticker.toUpperCase();
   // Le ticker est unique toutes places confondues : BRVM (FCFA) ou NGX (naira). Les indices ne sont pas des sociétés.
   const company = await prisma.company.findFirst({
-    where: { ticker, exchange: { in: ["BRVM", "NGX"] } },
+    where: { ticker, exchange: onLiveExchanges() },
     select: { id: true, ticker: true, exchange: true },
   });
   if (!company) return apiError(`Ticker inconnu : ${ticker}`, 404);

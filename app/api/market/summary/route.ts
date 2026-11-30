@@ -15,6 +15,7 @@
 // ou la variation officielle publiée. Les cours sont ajustés des fractionnements.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { currencyForExchange } from "@/lib/markets/listing-scope";
 import { NextRequest } from "next/server";
 import { marketScopeQuerySchema } from "@/lib/api/query-schemas";
 import { prisma } from "@/lib/prisma";
@@ -99,7 +100,7 @@ export async function GET(request: NextRequest) {
   return apiSuccess(
     {
       exchange,
-      currency: exchange === "NGX" ? "NGN" : "XOF",
+      currency: currencyForExchange(exchange),
       headlineIndices: headline,
       otherIndices,
       topGainers,

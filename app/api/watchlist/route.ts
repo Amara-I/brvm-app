@@ -1,5 +1,6 @@
 // GET/POST/DELETE /api/watchlist — liste de suivi (compte connecté).
 
+import { onLiveExchanges } from "@/lib/markets/listing-scope";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth/get-current-user";
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
   // Comme pour les alertes : le ticker est unique toutes places confondues
   // (BRVM ou NGX) ; les indices ne sont pas des sociétés.
   const company = await prisma.company.findFirst({
-    where: { ticker, exchange: { in: ["BRVM", "NGX"] } },
+    where: { ticker, exchange: onLiveExchanges() },
     select: { id: true, ticker: true },
   });
   if (!company) return apiError(`Ticker inconnu : ${ticker}`, 404);

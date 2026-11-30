@@ -3,18 +3,21 @@
 // Les routes restent plates ; seul le menu les range sous BRVM.
 
 import { AFRICAN_EXCHANGES, type AfricanExchange } from "./african-exchanges";
+import { MARKET_REGISTRY, findMarket, isPrimaryMarket, marketSupports, type MarketRoutes } from "./registry";
+
+const BRVM_ROUTES = MARKET_REGISTRY.BRVM.routes;
 
 /** Liens actuellement sous le groupe « Marché », désormais enfants de BRVM. */
 export const BRVM_NAV_HREFS = [
-  "/marche",
-  "/indices",
-  "/screener",
-  "/societes-cotees",
-  "/calendrier-dividendes",
+  BRVM_ROUTES.overview,
+  BRVM_ROUTES.indices,
+  BRVM_ROUTES.screener,
+  BRVM_ROUTES.listedCompanies,
+  BRVM_ROUTES.dividends,
 ] as const;
 
 /** Préfixes considérés comme « dans » le marché BRVM (ouvre la section). */
-export const BRVM_NAV_PREFIXES = [...BRVM_NAV_HREFS, "/actions"] as const;
+export const BRVM_NAV_PREFIXES = [...BRVM_NAV_HREFS, BRVM_ROUTES.sheetPrefix] as const;
 
 /** Entrées transverses — restent au premier niveau, hors BRVM. */
 export const GLOBAL_NAV_HREFS = ["/portefeuille", "/simulation", "/graphes"] as const;
@@ -36,7 +39,7 @@ export function comingSoonExchanges(): AfricanExchange[] {
 
 /** Places live autres que la BRVM (pages sous /marches/{code}). */
 export function liveSecondaryExchanges(): AfricanExchange[] {
-  return AFRICAN_EXCHANGES.filter((exchange) => exchange.live && exchange.code !== "BRVM");
+  return AFRICAN_EXCHANGES.filter((exchange) => exchange.live && !isPrimaryMarket(exchange.code));
 }
 
 export function isSecondaryMarketPath(pathname: string | null | undefined, code: AfricanExchange["code"]): boolean {
@@ -54,26 +57,37 @@ export function comingSoonMarketHref(code: AfricanExchange["code"]): string {
 
 /** Slot Indices : BRVM live à `/indices`, autres places sous `/marches/{code}/indices`. */
 export function marketIndicesHref(code: AfricanExchange["code"]): string {
-  if (code === "BRVM") return "/indices";
+  const market = findMarket(code);
+  if (market?.primary) return market.routes.indices;
   return `${comingSoonMarketHref(code)}/indices`;
+}
+
+/**
+ * Page propre à une place secondaire live qui ouvre la fonctionnalité
+ * (registre). La place primaire garde ses entrées plates dans BRVM_NAV_HREFS.
+ */
+function secondaryMarketHref(
+  code: AfricanExchange["code"],
+  feature: "screener" | "dividends" | "listedCompanies",
+): string | null {
+  const market = findMarket(code);
+  if (!market || market.primary || !marketSupports(code, feature)) return null;
+  return market.routes[feature satisfies keyof MarketRoutes];
 }
 
 /** Screener propre à la place, quand il existe (NGX seulement pour l'instant). */
 export function marketScreenerHref(code: AfricanExchange["code"]): string | null {
-  if (code === "NGX") return `${comingSoonMarketHref(code)}/screener`;
-  return null;
+  return secondaryMarketHref(code, "screener");
 }
 
 /** Dividendes propres à la place, quand ils existent (NGX seulement pour l'instant ; la BRVM a /calendrier-dividendes). */
 export function marketDividendsHref(code: AfricanExchange["code"]): string | null {
-  if (code === "NGX") return `${comingSoonMarketHref(code)}/dividendes`;
-  return null;
+  return secondaryMarketHref(code, "dividends");
 }
 
 /** Annuaire des sociétés cotées, quand il existe (NGX seulement pour l'instant ; la BRVM a /societes-cotees). */
 export function marketListedCompaniesHref(code: AfricanExchange["code"]): string | null {
-  if (code === "NGX") return `${comingSoonMarketHref(code)}/societes`;
-  return null;
+  return secondaryMarketHref(code, "listedCompanies");
 }
 
 export function parseComingSoonMarketSlug(slug: string | undefined): AfricanExchange | null {

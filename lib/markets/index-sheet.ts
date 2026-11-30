@@ -8,6 +8,7 @@
 // Soit ≈ 550 + 145 + 130 lignes (≈ 25 ko) pour le Composite, une fois par heure au plus
 // (cache `unstable_cache`, étiquette `market-indices` invalidée après l'ingestion).
 
+import { marketSupports, type LiveMarketCode } from "@/lib/markets/registry";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
@@ -32,7 +33,7 @@ export interface IndexSheetBundle {
   id: string;
   code: string;
   name: string;
-  exchange: "BRVM" | "NGX";
+  exchange: LiveMarketCode;
   /** Série composée (quotidien récent, hebdo puis mensuel), triée par date. */
   series: IndexSeriesPoint[];
   /** Séances canoniques distinctes en base (pas seulement les points envoyés). */
@@ -109,7 +110,7 @@ async function loadStoredComposition(marketIndexId: string): Promise<StoredIndex
   }
 }
 
-async function loadIndexSheetBundleUncached(code: string, exchange: "BRVM" | "NGX"): Promise<IndexSheetBundle | null> {
+async function loadIndexSheetBundleUncached(code: string, exchange: LiveMarketCode): Promise<IndexSheetBundle | null> {
   const row = await prisma.marketIndex.findUnique({
     where: { code: code.toUpperCase() },
     select: { id: true, code: true, name: true, exchange: true },
@@ -147,7 +148,7 @@ async function loadIndexSheetBundleUncached(code: string, exchange: "BRVM" | "NG
         ORDER BY date DESC, created_at DESC LIMIT 1
       ) l ON true
     `,
-    exchange === "BRVM" ? loadStoredComposition(row.id) : Promise.resolve(null),
+    marketSupports(exchange, "indexComposition") ? loadStoredComposition(row.id) : Promise.resolve(null),
   ]);
 
   const series = points
@@ -173,7 +174,7 @@ async function loadIndexSheetBundleUncached(code: string, exchange: "BRVM" | "NG
 }
 
 /** Fiche d'indice (cache 1 h, invalidé après ingestion). null = indice inconnu sur cette place. */
-export const loadIndexSheetBundle: (code: string, exchange: "BRVM" | "NGX") => Promise<IndexSheetBundle | null> =
+export const loadIndexSheetBundle: (code: string, exchange: LiveMarketCode) => Promise<IndexSheetBundle | null> =
   cachedLoader(loadIndexSheetBundleUncached, ["index-sheet-v1"], {
     revalidate: MARKET_INDICES_REVALIDATE_S,
     tags: [MARKET_INDICES_TAG],

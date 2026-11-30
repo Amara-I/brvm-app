@@ -1,3 +1,5 @@
+import { onLiveExchanges } from "@/lib/markets/listing-scope";
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -23,11 +25,11 @@ export async function runFinanceAgent(db: PrismaClient = prisma, options?: { dea
   // Avec délai (cron de 17:00) : on s'arrête avant l'IA plutôt que de dépasser le budget du jour.
   if (!result.enabled) return result;
   if (left() < 5_000) { result.aiStatus = "SKIPPED_TIME_BUDGET"; return result; }
-  const companies = await db.company.findMany({ where: { isActive: true, exchange: { in: ["BRVM", "NGX"] } },
+  const companies = await db.company.findMany({ where: { isActive: true, exchange: onLiveExchanges() },
     select: { id: true, ticker: true, name: true, exchange: true, financialRatios: {
       where: { isCanonical: true, year: { gte: new Date().getUTCFullYear() - 10, lt: new Date().getUTCFullYear() } },
       select: { year: true, revenue: true, operatingIncome: true, netIncome: true } } }, orderBy: [{ exchange: "asc" }, { ticker: "asc" }] });
-  const missing = companies.map((c) => ({ ...c, missing: listingCoverage({ ticker: c.ticker, exchange: c.exchange as "BRVM" | "NGX",
+  const missing = companies.map((c) => ({ ...c, missing: listingCoverage({ ticker: c.ticker, exchange: c.exchange as LiveMarketCode,
     firstDate: null, lastDate: null, priceCount: 0, financials: c.financialRatios }).missingFinancialYears })).filter((c) => c.missing.length);
   const brvm = missing.filter((c) => c.exchange === "BRVM"); const ngx = missing.filter((c) => c.exchange === "NGX");
   const gaps = Array.from({ length: Math.max(brvm.length, ngx.length) }, (_, i) => [brvm[i], ngx[i]]).flat().filter((c): c is typeof missing[number] => !!c);
@@ -36,7 +38,7 @@ export async function runFinanceAgent(db: PrismaClient = prisma, options?: { dea
   const recent = await db.ingestionLog.findMany({ where: { source: "MANUEL" }, orderBy: { runAt: "desc" }, take: 100, select: { errors: true } });
   const previous = recent.map((r) => r.errors as { kind?: string; lastCompanyId?: string } | null).find((p) => p?.kind === AGENT_LOG);
   const prevIndex = gaps.findIndex((c) => c.id === previous?.lastCompanyId);
-  const company = gaps[(prevIndex + 1) % gaps.length]; const exchange = company.exchange as "BRVM" | "NGX";
+  const company = gaps[(prevIndex + 1) % gaps.length]; const exchange = company.exchange as LiveMarketCode;
   result.ticker = company.ticker; result.exchange = exchange; result.missingYears = company.missing;
   if (process.env.FINANCE_AGENT_CATALOG_ENABLED === "true" && left() >= 8_000) {
     try {

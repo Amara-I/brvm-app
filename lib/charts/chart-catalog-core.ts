@@ -1,6 +1,7 @@
 // Fonctions pures du catalogue de graphes (liens, groupement, filtre).
 // Sans Prisma ni cache React — testables en vitest.
 
+import { LIVE_MARKET_CODES, isPrimaryMarket } from "@/lib/markets/registry";
 import { companyHref, indexHref, normalizeExchange } from "@/lib/search/routes";
 
 export type ChartCatalogKind = "company" | "index";
@@ -48,7 +49,7 @@ export function chartCatalogHref(entry: {
   const exchange = normalizeExchange(entry.exchange);
   const symbol = entry.symbol.trim().toUpperCase();
   if (entry.kind === "company") {
-    if (exchange === "BRVM") return `/graphes?ticker=${encodeURIComponent(symbol)}`;
+    if (isPrimaryMarket(exchange)) return `/graphes?ticker=${encodeURIComponent(symbol)}`;
     return `${companyHref({ ticker: symbol, exchange })}?tab=charts`;
   }
   const base = indexHref({ code: symbol, exchange });
@@ -66,9 +67,8 @@ export function chartCatalogKey(entry: {
 }
 
 function exchangeRank(exchange: string): number {
-  if (exchange === "BRVM") return 0;
-  if (exchange === "NGX") return 1;
-  return 10;
+  const rank = (LIVE_MARKET_CODES as readonly string[]).indexOf(exchange);
+  return rank >= 0 ? rank : 10;
 }
 
 /** Indices de place en tête, puis ordre alphabétique du code. */

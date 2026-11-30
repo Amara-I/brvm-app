@@ -2,6 +2,7 @@
 // Sans ticker : ouvre le graphe d'ABJC (ou la première action BRVM).
 // La recherche du workbench est alimentée par le catalogue mis en cache
 // (`chart-catalog-v1`) : une nouvelle cotation y apparaît automatiquement.
+import { coerceLiveMarket, isLiveMarketCode } from "@/lib/markets/registry";
 import AppHeader from "@/components/AppHeader";
 import ChartWorkbench from "@/components/charts/LazyChartWorkbench";
 import EmptyState from "@/components/ui/EmptyState";
@@ -35,7 +36,7 @@ export default async function GraphesPage({
   const universe = catalogToUniverse(catalog.entries);
   const instrument = resolveChartInstrument(
     { ticker: searchParams?.ticker, indice: searchParams?.indice },
-    catalog.entries.filter((entry) => entry.exchange === "BRVM" || entry.exchange === "NGX")
+    catalog.entries.filter((entry) => isLiveMarketCode(entry.exchange))
   );
   const viewer = await getViewer();
 
@@ -55,7 +56,7 @@ export default async function GraphesPage({
             universe={universe}
             initialTicker={instrument.symbol}
             initialKind={instrument.kind}
-            initialExchange={instrument.exchange === "NGX" ? "NGX" : "BRVM"}
+            initialExchange={coerceLiveMarket(instrument.exchange)}
             mixedMarkets
             isAuthenticated={Boolean(viewer.userId)}
             gatedVisitor={viewer.gated}

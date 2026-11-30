@@ -3,6 +3,7 @@
 // Fiche d'un indice (BRVM ou NGX) : niveau, chiffres clés, courbe avec niveaux techniques,
 // lecture de marché, participation des valeurs, analyse technique en points et composition.
 
+import { marketSupports } from "@/lib/markets/registry";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import TechnicalAnalysisPanel from "@/components/actions/TechnicalAnalysisPanel";
@@ -159,7 +160,7 @@ export default function IndexDetailClient({
     analysis,
     breadth,
   });
-  const showComposition = data.exchange === "BRVM";
+  const showComposition = marketSupports(data.exchange, "indexComposition");
 
   return (
     <div className={styles.sheet}>

@@ -1,6 +1,7 @@
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import * as cheerio from "cheerio";
 /** Recherche gratuite uniquement. Ne réutilise pas SerpAPI, dont l'abonnement est hors budget. */
-export async function discoverFinancialSources(ticker: string, name: string, exchange: "BRVM" | "NGX", years: number[]) {
+export async function discoverFinancialSources(ticker: string, name: string, exchange: LiveMarketCode, years: number[]) {
   const query = `${name} ${ticker} ${exchange} annual report financial results ${years.slice(-2).join(" ")}`;
   const url = new URL("https://news.google.com/rss/search");
   url.searchParams.set("q", query); url.searchParams.set("hl", "fr"); url.searchParams.set("gl", "FR"); url.searchParams.set("ceid", "FR:fr");

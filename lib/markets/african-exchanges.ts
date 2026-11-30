@@ -1,6 +1,10 @@
 // Catalogues des marchés africains proposés sur /marche (étape 18).
 // BRVM et NGX sont branchés sur la base. Les autres places restent
 // listées honnêtement (état "bientôt") sans chiffres inventés.
+// Le drapeau `live` des places du registre (BRVM, NGX, GSE) vient de
+// `lib/markets/registry.ts` ; ce catalogue garde les libellés d'affichage.
+
+import { MARKET_REGISTRY, PRIMARY_MARKET_CODE } from "./registry";
 
 export type AfricanExchangeCode =
   | "BRVM"
@@ -29,7 +33,7 @@ export const AFRICAN_EXCHANGES: AfricanExchange[] = [
     shortLabel: "BRVM",
     region: "UEMOA (Afrique de l'Ouest)",
     currency: "FCFA",
-    live: true,
+    live: MARKET_REGISTRY.BRVM.live,
     headlineIndexHints: ["BRVM Composite", "BRVM 30"],
   },
   {
@@ -47,7 +51,7 @@ export const AFRICAN_EXCHANGES: AfricanExchange[] = [
     shortLabel: "NGX",
     region: "Nigeria",
     currency: "NGN",
-    live: true,
+    live: MARKET_REGISTRY.NGX.live,
     headlineIndexHints: ["NGX All-Share"],
   },
   {
@@ -74,7 +78,7 @@ export const AFRICAN_EXCHANGES: AfricanExchange[] = [
     shortLabel: "GSE",
     region: "Ghana",
     currency: "GHS",
-    live: false,
+    live: MARKET_REGISTRY.GSE.live,
     headlineIndexHints: ["GSE Composite"],
   },
   {
@@ -88,7 +92,7 @@ export const AFRICAN_EXCHANGES: AfricanExchange[] = [
   },
 ];
 
-export const DEFAULT_EXCHANGE_CODE: AfricanExchangeCode = "BRVM";
+export const DEFAULT_EXCHANGE_CODE: AfricanExchangeCode = PRIMARY_MARKET_CODE;
 
 export function getExchange(code: AfricanExchangeCode): AfricanExchange {
   return AFRICAN_EXCHANGES.find((e) => e.code === code) ?? AFRICAN_EXCHANGES[0]!;

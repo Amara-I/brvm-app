@@ -4,6 +4,7 @@
 // section est ouverte. Les chiffres restent dans les tableaux : le graphique
 // est un complément, masqué aux lecteurs d'écran.
 
+import { MARKET_REGISTRY, PRIMARY_MARKET_CODE, isPrimaryMarket } from "@/lib/markets/registry";
 import { useMemo, type ReactNode } from "react";
 import {
   Area,
@@ -40,9 +41,10 @@ function shiftDays(iso: string, days: number): string {
 }
 
 /** Montant dans la devise de la place : FCFA (BRVM) ou ₦ (NGX). */
-function useMoney(market: FundamentalMarket = "BRVM"): (value: number) => string {
+function useMoney(market: FundamentalMarket = PRIMARY_MARKET_CODE): (value: number) => string {
   const { format } = useI18n();
-  return (value: number) => (market === "NGX" ? format.money(value, "NGN") : format.fcfa(value));
+  return (value: number) =>
+    isPrimaryMarket(market) ? format.fcfa(value) : format.money(value, MARKET_REGISTRY[market].currency.code);
 }
 
 function ChartFrame({ label, children }: { label: string; children: ReactNode }) {

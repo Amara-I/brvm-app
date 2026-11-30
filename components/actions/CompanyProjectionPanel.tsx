@@ -2,6 +2,7 @@
 
 // Projection future — porté depuis le dashboard marché vers la fiche société.
 
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import { useMemo, useState } from "react";
 import {
   ResponsiveContainer,
@@ -77,7 +78,7 @@ export default function CompanyProjectionPanel({
   company: CompanyFullDataset;
   years: number[];
   metrics: CalcMetricsResult;
-  market?: "BRVM" | "NGX";
+  market?: LiveMarketCode;
 }) {
   const { t, format, locale } = useI18n();
   const [projYears, setProjYears] = useState(5);

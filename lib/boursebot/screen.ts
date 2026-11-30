@@ -9,9 +9,10 @@
 // ou trier pour un visiteur (un tri par score caché trahirait le score).
 import type { Viewer } from "@/lib/entitlements/viewer";
 import type { PortfolioTypeId } from "@/lib/portfolio-types/constants";
+import { isPrimaryMarket, marketCurrencyLabel, type LiveMarketCode } from "@/lib/markets/registry";
 import { companyLink } from "./links";
 
-export type Exchange = "BRVM" | "NGX";
+export type Exchange = LiveMarketCode;
 export type SignalLabel = "ACHAT FORT" | "ACHAT" | "CONSERVER" | "ALLÉGER" | "VENDRE";
 export const SIGNAL_LABELS: readonly SignalLabel[] = ["ACHAT FORT", "ACHAT", "CONSERVER", "ALLÉGER", "VENDRE"];
 
@@ -143,7 +144,7 @@ const SELLISH: ReadonlySet<SignalLabel> = new Set(["ALLÉGER", "VENDRE"]);
  *   Croissance Max → score global, Rente → rendement du dividende.
  */
 export function portfolioFit(row: ScreenRow, type: PortfolioTypeId): number | null {
-  if (row.exchange === "NGX") return row.policies?.[type] ?? null;
+  if (!isPrimaryMarket(row.exchange)) return row.policies?.[type] ?? null;
   switch (type) {
     case "CROISSANCE":
       return row.horizons?.long ?? null;
@@ -196,8 +197,8 @@ function defaultOrder(key: SortKey): "asc" | "desc" {
   return key === "per" || key === "pbr" ? "asc" : "desc";
 }
 
-export function currencyOf(exchange: Exchange): "FCFA" | "NGN" {
-  return exchange === "NGX" ? "NGN" : "FCFA";
+export function currencyOf(exchange: Exchange): ReturnType<typeof marketCurrencyLabel<Exchange>> {
+  return marketCurrencyLabel(exchange);
 }
 
 function r(value: number | null | undefined, digits = 2): number | null {
@@ -233,7 +234,7 @@ export function presentScreenRow(row: ScreenRow, viewer: Viewer, type?: Portfoli
     per: r(row.per, 1),
     pbr: r(row.pbr, 2),
     roePercent: r(row.roePercent, 1),
-    ...(row.exchange === "BRVM" ? { perf5yPercent: r(row.perf5yPercent, 1) } : { perf3mPercent: r(row.perf3mPercent, 1) }),
+    ...(isPrimaryMarket(row.exchange) ? { perf5yPercent: r(row.perf5yPercent, 1) } : { perf3mPercent: r(row.perf3mPercent, 1) }),
     ...(type ? { portfolioFit: r(portfolioFit(row, type), 1) } : {}),
     ...(row.hasFundamentals ? {} : { fundamentals: "N/D (lecture graphique seule)" }),
   };

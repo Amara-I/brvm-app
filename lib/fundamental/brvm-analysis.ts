@@ -4,6 +4,7 @@
 // Montants en FCFA / Mds FCFA. Toute donnée absente reste null (affichage N/D).
 // Le score de la fiche (calcMetrics) n'est ni relu ni recalculé ici.
 
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import type { OutlookSynthesis } from "@/lib/outlook/synthesis";
 import { PORTFOLIO_TYPE_IDS, type PortfolioTypeId } from "@/lib/portfolio-types/constants";
 import {
@@ -92,7 +93,7 @@ export const BRVM_VALUE_BANDS = {
 } as const;
 
 /** Place de cotation : fixe la devise des montants et les seuils de liquidité. */
-export type FundamentalMarket = "BRVM" | "NGX";
+export type FundamentalMarket = LiveMarketCode;
 
 /**
  * Seuils de liquidité par place. NGX : ceux de la politique Trading NGX

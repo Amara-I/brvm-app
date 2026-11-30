@@ -2,6 +2,7 @@
 // Même forme que GET /api/charts/:ticker, sans signaux ni fondamentaux de société.
 // Module pur (sans Prisma) : la série déjà sous-échantillonnée vient de loadIndexSheetBundle.
 
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import { applyChartSeriesWindow, type ChartWindowQuery } from "./chart-window";
 import { lookbackDaysForInterval, sliceContiguousLookback } from "./contiguous-lookback";
 import type { ChartClosePoint } from "./indicators";
@@ -12,7 +13,7 @@ import { INDEX_COLOR } from "./chart-catalog-core";
 export interface IndexChartPayloadInput {
   code: string;
   name: string;
-  exchange: "BRVM" | "NGX";
+  exchange: LiveMarketCode;
   color?: string;
   /** Série composée déjà sous-échantillonnée (quotidien récent, puis hebdo / mensuel). */
   series: Array<{ time: string; value: number }>;

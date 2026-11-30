@@ -1,10 +1,11 @@
 // Ce chemin NE réutilise PAS les upserts de rafraîchissement : aucune valeur existante n'est modifiée.
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import { createHash } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import type { RawPriceQuote } from "../types";
 import { sourceRank } from "../reconciliation";
 export interface Publication {
-  ticker: string | null; exchange: "BRVM" | "NGX"; title: string; url: string;
+  ticker: string | null; exchange: LiveMarketCode; title: string; url: string;
   publishedAt: string | null; sourceName: string; docType: string; periodLabel: string | null;
 }
 export interface PriceConflict { companyId: string; date: string; source: string; existingSource: string; incoming: number; existing: number; deltaPercent: number }

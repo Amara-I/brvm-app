@@ -2,14 +2,15 @@
 // On ne invente pas de cours : la ligne brute reste upsertée, le canonique
 // (et donc l'affichage) est refusé si le mouvement est absurde.
 
+import { MARKET_REGISTRY, PRIMARY_MARKET_CODE, type LiveMarketCode } from "@/lib/markets/registry";
 import type { DataSourceCode, RawPriceQuote } from "./types";
 import type { ReconciledPrice } from "./reconciliation";
 
 /** Collier officiel BRVM (variation max usuelle d'une séance). */
-export const BRVM_SESSION_COLLAR_PERCENT = 7.5;
+export const BRVM_SESSION_COLLAR_PERCENT = MARKET_REGISTRY.BRVM.priceCollar.percent;
 
 /** Collier NGX (bande usuelle ±10 % autour du cours précédent). */
-export const NGX_SESSION_COLLAR_PERCENT = 10;
+export const NGX_SESSION_COLLAR_PERCENT = MARKET_REGISTRY.NGX.priceCollar.percent;
 
 /** Jours calendaires max pour considérer deux points comme « séance suivante ». */
 export const COLLAR_MAX_GAP_DAYS = 7;
@@ -27,7 +28,7 @@ function envFlag(name: string): boolean {
   return raw === "1" || raw.toLowerCase() === "true";
 }
 
-export function collarConfigForExchange(exchange: "BRVM" | "NGX" = "BRVM"): {
+export function collarConfigForExchange(exchange: LiveMarketCode = PRIMARY_MARKET_CODE): {
   enabled: boolean;
   collarPercent: number;
   slackPercent: number;
@@ -35,10 +36,11 @@ export function collarConfigForExchange(exchange: "BRVM" | "NGX" = "BRVM"): {
   overrideTickers: Set<string>;
 } {
   const base = getCollarConfig();
-  if (exchange === "BRVM") return base;
+  if (exchange === PRIMARY_MARKET_CODE) return base;
+  const collar = MARKET_REGISTRY[exchange].priceCollar;
   return {
     ...base,
-    collarPercent: envNumber("NGX_PRICE_COLLAR_PERCENT", NGX_SESSION_COLLAR_PERCENT),
+    collarPercent: envNumber(collar.envVar, collar.percent),
   };
 }
 
@@ -57,7 +59,7 @@ export function getCollarConfig(): {
   );
   return {
     enabled: !envFlag("PRICE_COLLAR_DISABLED"),
-    collarPercent: envNumber("BRVM_PRICE_COLLAR_PERCENT", BRVM_SESSION_COLLAR_PERCENT),
+    collarPercent: envNumber(MARKET_REGISTRY.BRVM.priceCollar.envVar, BRVM_SESSION_COLLAR_PERCENT),
     slackPercent: envNumber("BRVM_PRICE_COLLAR_SLACK_PERCENT", 0.5),
     maxGapDays: envNumber("PRICE_COLLAR_MAX_GAP_DAYS", COLLAR_MAX_GAP_DAYS),
     overrideTickers: override,

@@ -3,6 +3,7 @@
 // Lecture seule : série déjà sous-échantillonnée et mise en cache 1 h (`index-sheet-v1`,
 // étiquette `market-indices`). Pas de take/distinct Prisma imbriqué.
 
+import { type LiveMarketCode, isLiveMarketCode, parseLiveMarket } from "@/lib/markets/registry";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { apiSuccess, apiNotFound, apiValidationError, apiError, privateCacheHeaders } from "@/lib/api/response";
@@ -15,10 +16,8 @@ import { isDatabaseUnavailable } from "@/lib/db/is-database-unavailable";
 
 export const dynamic = "force-dynamic";
 
-function parseExchange(raw: string | null): "BRVM" | "NGX" | null {
-  const value = raw?.trim().toUpperCase();
-  if (value === "BRVM" || value === "NGX") return value;
-  return null;
+function parseExchange(raw: string | null): LiveMarketCode | null {
+  return parseLiveMarket(raw);
 }
 
 export async function GET(request: NextRequest, { params }: { params: { code: string } }) {
@@ -35,7 +34,7 @@ export async function GET(request: NextRequest, { params }: { params: { code: st
         where: { code },
         select: { exchange: true },
       });
-      if (!row || (row.exchange !== "BRVM" && row.exchange !== "NGX")) {
+      if (!row || !isLiveMarketCode(row.exchange)) {
         return apiNotFound(`Indice "${code}"`);
       }
       exchange = row.exchange;

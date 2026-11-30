@@ -1,3 +1,4 @@
+import type { ListingCurrency } from "@/lib/markets/listing-scope";
 import { XOF_PER_EUR, indicativeFcfa } from "@/lib/markets/fx";
 
 /** Même formule que `indicativeFcfa`, sans l'arrondi entier de la colonne « Cours FCFA ». */
@@ -14,7 +15,7 @@ export function ngnToFcfaDisplay(ngn: number, ngnPerEur: number): number | null 
 
 export function amountToFcfa(
   amount: number,
-  currency: "XOF" | "NGN",
+  currency: ListingCurrency,
   ngnPerEur: number | null
 ): number | null {
   if (!Number.isFinite(amount)) return null;

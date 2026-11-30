@@ -18,12 +18,13 @@
 // `corporate-actions:apply` ne les active qu'après avoir vu le saut de cours
 // dans l'historique stocké (évite un double ajustement).
 
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import type { CorporateActionKind } from "./types";
 import { splitMarkerLabel } from "./label";
 
 export interface CatalogSplit {
   /** Place du titre. Défaut BRVM : un bonus NGX ne s'applique pas à un homonyme. */
-  exchange?: "BRVM" | "NGX";
+  exchange?: LiveMarketCode;
   ticker: string;
   kind: CorporateActionKind;
   effectiveDate: string;
