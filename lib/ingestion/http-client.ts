@@ -15,6 +15,7 @@ import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { capAttemptTimeout, fetchDeadlineRemainingMs, isIngestBudgetError } from "./fetch-budget";
 import { isPathAllowed } from "./robots";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
 
 const DEFAULT_USER_AGENT =
   process.env.INGESTION_USER_AGENT ??
@@ -36,6 +37,10 @@ const HOST_MIN_DELAY_MS: Record<string, number> = {
   // doclib ne publie pas de Crawl-delay (robots.txt 404). 2 s entre PDF/JSON.
   "doclib.ngxgroup.com": 2_000,
   "open.er-api.com": 1_000,
+  // GSE : délai de politesse du registre des places (robots.txt sans Crawl-delay).
+  ...Object.fromEntries(
+    MARKET_REGISTRY.GSE.dataSources.documentHosts.map((host) => [host, MARKET_REGISTRY.GSE.dataSources.crawlDelaySeconds * 1_000]),
+  ),
 };
 const DEFAULT_MIN_DELAY_MS = 3_000;
 
@@ -187,6 +192,8 @@ export interface FetchJsonOptions {
   timeoutMs?: number;
   method?: "GET" | "POST";
   body?: unknown;
+  /** Corps `application/x-www-form-urlencoded` (POST), exclusif de `body`. */
+  form?: Record<string, string>;
 }
 
 /// POST/GET JSON avec le même rate-limit / robots / retry que `fetchHtml`.
@@ -199,9 +206,10 @@ export async function fetchJson<T = unknown>(url: string, options: FetchJsonOpti
     timeoutMs = DEFAULT_TIMEOUT_MS,
     method = "GET",
     body,
+    form,
   } = options;
   const { hostname } = new URL(url);
-  const requestKey = method === "GET" ? url : `${url}::${method}::${JSON.stringify(body ?? null)}`;
+  const requestKey = method === "GET" ? url : `${url}::${method}::${JSON.stringify(form ?? body ?? null)}`;
   const cacheUrl = accept === "application/json" ? requestKey : `${requestKey}::${accept}`;
 
   const cached = readCache(cacheUrl, cacheTtlMs);
@@ -224,9 +232,13 @@ export async function fetchJson<T = unknown>(url: string, options: FetchJsonOpti
         headers: {
           "User-Agent": DEFAULT_USER_AGENT,
           Accept: accept,
-          ...(body !== undefined ? { "Content-Type": "application/json;charset=UTF-8" } : {}),
+          ...(form !== undefined
+            ? { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" }
+            : body !== undefined
+              ? { "Content-Type": "application/json;charset=UTF-8" }
+              : {}),
         },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body: form !== undefined ? new URLSearchParams(form).toString() : body !== undefined ? JSON.stringify(body) : undefined,
         signal: controller.signal,
       });
       clearTimeout(timer);

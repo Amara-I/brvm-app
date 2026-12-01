@@ -1,6 +1,7 @@
 // Rebuild des séries précalculées (`chart_series`) après upserts de cours.
 // Lecture graphes / sparklines : 1 ligne JSON au lieu de scanner price_history.
 
+import { onLiveExchanges } from "@/lib/markets/listing-scope";
 import type { LiveMarketCode } from "@/lib/markets/registry";
 import { chartSeriesUniqueWhere, listingMapKey } from "@/lib/markets/company-lookup";
 import { Prisma } from "@prisma/client";
@@ -604,7 +605,8 @@ export async function refreshChartSeries(
       let companies = await db.company.findMany({
         where: {
           isActive: true,
-          ...(exchangeScope ? { exchange: exchangeScope } : {}),
+          // Sans périmètre : places live seulement (la GSE, cachée, n'a pas encore de séries).
+          exchange: exchangeScope ?? onLiveExchanges(),
           ...(only?.length ? { ticker: { in: only } } : {}),
         },
         select: { id: true, ticker: true, exchange: true },

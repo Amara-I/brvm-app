@@ -18,6 +18,12 @@ export interface ConnectorFeatureFlags {
   richbourseQuotes: boolean;
   /** Cours et indices NGX (JSON du jour, repli PDF). Défaut true. */
   ngx: boolean;
+  /**
+   * Veille de la liste officielle (nouvelles cotations, absences, changements de
+   * symbole) sur BRVM et NGX, sans requête supplémentaire. Défaut true.
+   * La création automatique se coupe par place : `LISTING_AUTO_CREATE_{CODE}=false`.
+   */
+  listingWatch: boolean;
 }
 
 export interface HistoryBackfillFlags {
@@ -79,6 +85,7 @@ export function getConnectorFeatureFlags(): ConnectorFeatureFlags {
     // Une requête JSON + un PDF de couverture. Désactivation :
     // INGESTION_ENABLE_NGX=false.
     ngx: envFlag("INGESTION_ENABLE_NGX", true),
+    listingWatch: envFlag("INGESTION_ENABLE_LISTING_WATCH", true),
   };
 }
 

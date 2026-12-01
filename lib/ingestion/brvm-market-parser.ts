@@ -10,9 +10,16 @@ import { findHeaderIndex } from "./html-table";
 import { normalizeIndexCode, parseFrenchNumber } from "./parse-utils";
 import type { RawIndexQuote, RawPriceQuote } from "./types";
 
+export type ParsedBrvmQuote = Omit<RawPriceQuote, "source" | "fetchedAt"> & {
+  /** Symbole publié (avant alias, ex. `BBGC`). */
+  symbol: string;
+  /** Raison sociale publiée (colonne « Nom »), vide si absente. */
+  name: string;
+};
+
 export interface ParsedBrvmQuotesPage {
   tableFound: boolean;
-  quotes: Omit<RawPriceQuote, "source" | "fetchedAt">[];
+  quotes: ParsedBrvmQuote[];
 }
 
 export interface ParsedBrvmIndicesPage {
@@ -64,6 +71,7 @@ export function parseBrvmQuotesPage(html: string, date: string): ParsedBrvmQuote
   const prevCol = findHeaderIndex(headers, [/cours veille/, /fermeture precedente/]);
   const closeCol = findHeaderIndex(headers, [/cours cloture/, /cloture \(fcfa\)/, /^cloture$/]);
   const changeCol = findHeaderIndex(headers, [/^variation/, /variation \(%\)/]);
+  const nameCol = findHeaderIndex(headers, [/^nom$/]);
 
   if (tickerCol < 0 || closeCol < 0) {
     return { tableFound: false, quotes: [] };
@@ -79,6 +87,8 @@ export function parseBrvmQuotesPage(html: string, date: string): ParsedBrvmQuote
     if (closePrice === null || closePrice <= 0) return;
     quotes.push({
       ticker,
+      symbol,
+      name: nameCol >= 0 ? (cells[nameCol] ?? "") : "",
       closePrice,
       volume: volumeCol >= 0 ? parseFrenchNumber(cells[volumeCol] ?? "") : null,
       prevClose: prevCol >= 0 ? parseFrenchNumber(cells[prevCol] ?? "") : null,

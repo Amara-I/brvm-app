@@ -111,6 +111,27 @@ export interface MarketDataSources {
   readonly crawlDelaySeconds: number;
 }
 
+/**
+ * Veille de la liste officielle d'une place (ajout t435u) : création de la
+ * fiche de base d'un nouveau titre, alerte sur titre disparu (radiation /
+ * suspension) et changement de symbole. Exécution : `lib/ingestion/listings/*`.
+ */
+export interface MarketListingWatch {
+  /** Crée la fiche de base d'un titre apparu dans la liste officielle. Surcharge : `LISTING_AUTO_CREATE_{CODE}`. */
+  readonly autoCreate: boolean;
+  /** Créations maximales par run ; au-delà, alerte seule (format de source probablement cassé). */
+  readonly maxAutoCreatePerRun: number;
+  /** Séances d'absence consécutives avant l'alerte « radiation probable ». */
+  readonly delistAlertSessions: number;
+  /**
+   * Taille minimale de la liste lue, rapportée aux titres actifs en base, pour
+   * juger des absences (une liste tronquée ne doit pas « radier » la cote).
+   */
+  readonly minCoverageRatio: number;
+  /** Page publique de référence (affichée dans les alertes). */
+  readonly officialListUrl: string;
+}
+
 export interface MarketDefinition {
   readonly code: MarketCode;
   /** Libellé court (« BRVM », « NGX », « GSE »). */
@@ -129,6 +150,7 @@ export interface MarketDefinition {
   readonly indices: MarketIndices;
   readonly features: MarketFeatures;
   readonly dataSources: MarketDataSources;
+  readonly listingWatch: MarketListingWatch;
   /** Branchée sur la base et visible. */
   readonly live: boolean;
   /** Pages `/marches/{slug}` servies. */
@@ -252,6 +274,13 @@ export const MARKET_REGISTRY = {
       simulation: true,
     },
     dataSources: { official: "BRVM_OFFICIEL", documentHosts: ["www.brvm.org", "brvm.org"], crawlDelaySeconds: 10 },
+    listingWatch: {
+      autoCreate: true,
+      maxAutoCreatePerRun: 3,
+      delistAlertSessions: 5,
+      minCoverageRatio: 0.8,
+      officialListUrl: "https://www.brvm.org/fr/cours-actions/0",
+    },
     live: true,
     routable: true,
     primary: true,
@@ -300,6 +329,14 @@ export const MARKET_REGISTRY = {
       excelExport: true,
     },
     dataSources: { official: "NGX_OFFICIEL", documentHosts: ["doclib.ngxgroup.com", "www.mtn.ng"], crawlDelaySeconds: 3 },
+    // NGX créait déjà ses fiches (run-ngx-ingest) : plafond large, comportement inchangé.
+    listingWatch: {
+      autoCreate: true,
+      maxAutoCreatePerRun: 400,
+      delistAlertSessions: 5,
+      minCoverageRatio: 0.8,
+      officialListUrl: "https://ngxgroup.com/exchange/data/equities-price-list/",
+    },
     live: true,
     routable: true,
     primary: false,
@@ -333,6 +370,13 @@ export const MARKET_REGISTRY = {
     // Tout est fermé tant que les phases 1.x → 2.x ne sont pas livrées.
     features: ALL_FEATURES_OFF,
     dataSources: { official: "GSE_OFFICIEL", documentHosts: ["gse.com.gh", "www.gse.com.gh"], crawlDelaySeconds: 2 },
+    listingWatch: {
+      autoCreate: true,
+      maxAutoCreatePerRun: 10,
+      delistAlertSessions: 5,
+      minCoverageRatio: 0.8,
+      officialListUrl: "https://gse.com.gh/listed-companies/",
+    },
     live: false,
     routable: false,
     primary: false,
@@ -479,4 +523,15 @@ export function marketHeadlineIndex(code: MarketCode): MarketIndices {
 export function liveMarketForCurrency(currency: string | null | undefined): LiveMarketCode | null {
   if (!currency) return null;
   return LIVE_MARKET_CODES.find((code) => MARKET_REGISTRY[code].currency.code === currency) ?? null;
+}
+
+/** Veille de liste officielle d'une place, avec surcharge `LISTING_AUTO_CREATE_{CODE}=false`. */
+export function marketListingWatch(
+  code: MarketCode,
+  env: Record<string, string | undefined> = typeof process !== "undefined" ? process.env : {},
+): MarketListingWatch {
+  const base = MARKET_REGISTRY[code].listingWatch;
+  const raw = env[`LISTING_AUTO_CREATE_${code}`]?.trim().toLowerCase();
+  if (raw === "false" || raw === "0" || raw === "no") return { ...base, autoCreate: false };
+  return base;
 }

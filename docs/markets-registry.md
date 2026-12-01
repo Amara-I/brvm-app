@@ -19,6 +19,7 @@ URLs, mêmes contrats d'API, même rendu.
 | `indices` | Indice phare | BRVM_COMPOSITE | NGX_ASI | GSE_CI |
 | `features` | 21 drapeaux (screener, scores, signaux, portefeuille, alertes, BourseBot, intraday, événements, simulation…) | tout | tout sauf composition d'indice, événements, simulation | tout à `false` |
 | `dataSources` | Source officielle, hôtes de documents fiables, délai de politesse | BRVM_OFFICIEL · brvm.org · 10 s | NGX_OFFICIEL · doclib.ngxgroup.com · 3 s | GSE_OFFICIEL · gse.com.gh · 2 s |
+| `listingWatch` | Veille de la liste officielle (phase 1.1) : création auto, plafond par run, séances avant « radiation probable », couverture minimale | auto · 3 · 5 · 80 % | auto (historique) · 400 · 5 · 80 % | auto · 10 · 5 · 80 % |
 | `live` / `routable` / `primary` | Branchée en base / pages servies / place historique | oui / oui / oui | oui / oui / non | non / non / non |
 
 `MarketDataHooks` décrit (interfaces seulement) les connecteurs à fournir en
