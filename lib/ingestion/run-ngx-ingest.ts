@@ -19,9 +19,15 @@ import { recentWeekdays, shiftIsoDate } from "./ngx/dates";
 import { ngxCanonicalCountsByDate } from "./ngx/session-counts";
 import { NGX_SESSION_WINDOW_DAYS, sessionCompleteIn } from "./ngx/session-completeness";
 import { applyNgxTickerAliases } from "./ngx/ticker-aliases";
-import { chooseCompanyName, colorForTicker, sectorSlug } from "./ngx/names";
+import { chooseCompanyName, colorForTicker } from "./ngx/names";
 import type { RawIndexQuote, RawPriceQuote } from "./types";
 import { isPrimaryMarket } from "@/lib/markets/registry";
+import { ensureCountry as ensureCountryRef, ensureSectorNamed } from "./listings/ensure";
+import { getConnectorFeatureFlags } from "./connector-config";
+import { diffListings } from "./listings/listing-diff";
+import { applyListingWatch, toKnownListing, type ListingEvent } from "./listings/listing-watch";
+import { notifyListingEvents } from "./listings/notify";
+import { marketListingWatch } from "@/lib/markets/registry";
 
 export interface NgxIngestOptions {
   budgetMs?: number;
@@ -42,6 +48,8 @@ export interface NgxIngestSummary {
   kind: string | null;
   /** Séances récentes manquantes ou partielles rattrapées par ce run. */
   caughtUp: string[];
+  /** Événements de la veille de cote (nouvelles cotations, absences, changements de symbole). */
+  listingEvents?: number;
   errors: string[];
 }
 
@@ -59,21 +67,12 @@ function log(options: NgxIngestOptions, message: string) {
 }
 
 async function ensureCountry(db: PrismaClient) {
-  return db.country.upsert({
-    where: { code: "NG" },
-    update: {},
-    create: { code: "NG", name: "Nigeria", flagEmoji: "🇳🇬" },
-  });
+  return ensureCountryRef(db, { code: "NG", name: "Nigeria", flagEmoji: "🇳🇬" });
 }
 
 async function ensureSector(db: PrismaClient, official: string | null) {
   const name = (official?.trim().toUpperCase() || UNCLASSIFIED).slice(0, 80);
-  const slug = sectorSlug(name) || "ngx-unclassified";
-  const bySlug = await db.sector.findUnique({ where: { slug } });
-  if (bySlug) return bySlug;
-  const byName = await db.sector.findUnique({ where: { name } });
-  if (byName) return byName;
-  return db.sector.create({ data: { name, slug } });
+  return ensureSectorNamed(db, name, "ngx-unclassified");
 }
 
 export async function upsertNgxListings(
@@ -164,6 +163,49 @@ export async function upsertNgxListings(
   }
 
   return { companyIdByTicker, collisions, upserted };
+}
+
+/**
+ * Veille de cote NGX (ajout t435u). La création des fiches reste celle de
+ * `upsertNgxListings` (comportement historique) ; on ajoute les alertes :
+ * nouvelle cotation, changement de symbole probable, absence / radiation probable.
+ */
+export async function watchNgxListings(
+  db: PrismaClient,
+  quotes: NgxListingQuote[],
+  session: string,
+  before: ReadonlyArray<{ id: string; ticker: string; name: string; isActive: boolean; profileMeta: unknown }>,
+  collisions: ReadonlySet<string>,
+): Promise<ListingEvent[]> {
+  const watch = marketListingWatch("NGX");
+  const official = quotes.map((q) => ({ ticker: q.symbol.toUpperCase(), name: q.name }));
+  const diff = diffListings(official, before.map(toKnownListing), { minCoverageRatio: watch.minCoverageRatio });
+  const events: ListingEvent[] = [];
+  for (const row of diff.added) {
+    if (collisions.has(row.ticker)) continue;
+    events.push({ kind: "created", market: "NGX", ticker: row.ticker, name: row.name, detail: "fiche de base créée depuis la liste officielle" });
+  }
+  for (const r of diff.renamed) {
+    events.push({
+      kind: "created",
+      market: "NGX",
+      ticker: r.to,
+      name: r.name,
+      detail: `fiche créée ; ancien symbole probable ${r.from} (ajouter un alias dans NGX_TICKER_ALIASES si confirmé)`,
+    });
+  }
+  events.push(
+    ...(await applyListingWatch(db, {
+      market: "NGX",
+      session: session.slice(0, 10),
+      diff,
+      companies: before,
+      presentTickers: new Set(official.map((o) => o.ticker)),
+      delistAlertSessions: watch.delistAlertSessions,
+    })),
+  );
+  await notifyListingEvents("NGX", events);
+  return events;
 }
 
 export async function persistNgxQuotes(
@@ -278,6 +320,16 @@ export async function runNgxDailyIngest(options: NgxIngestOptions = {}): Promise
         });
       }
       summary.kind = loaded.kind;
+      // Veille de cote : seule la liste JSON est complète (les PDF de repli peuvent l'être moins).
+      const watchBefore =
+        loaded.kind === "json" && getConnectorFeatureFlags().listingWatch
+          ? await db.company
+              .findMany({
+                where: { exchange: "NGX" },
+                select: { id: true, ticker: true, name: true, isActive: true, profileMeta: true },
+              })
+              .catch(() => null)
+          : null;
       const upserted = await upsertNgxListings(db, loaded.quotes);
       summary.companiesUpserted = upserted.upserted;
       summary.collisions = upserted.collisions;
@@ -287,6 +339,14 @@ export async function runNgxDailyIngest(options: NgxIngestOptions = {}): Promise
           title: "NGX — ticker déjà utilisé sur une autre place",
           message: upserted.collisions.join(", "),
         });
+      }
+      if (watchBefore) {
+        try {
+          const events = await watchNgxListings(db, loaded.quotes, loaded.date, watchBefore, new Set(upserted.collisions));
+          summary.listingEvents = events.length;
+        } catch (err) {
+          summary.errors.push(`veille de cote : ${err instanceof Error ? err.message : String(err)}`);
+        }
       }
       summary.quotes = await persistNgxQuotes(db, loaded.quotes, upserted.companyIdByTicker, new Date().toISOString());
       // Avant toute évaluation d'alertes : le cours affiché suit celui des notifications.

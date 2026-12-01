@@ -43,6 +43,7 @@ import { ngxConnector } from "./connectors/ngx_connector";
 import { richbourseConnector } from "./connectors/richbourse_connector";
 import { sikafinanceConnector } from "./connectors/sikafinance_connector";
 import { runNgxDailyIngest } from "./run-ngx-ingest";
+import { syncBrvmListings } from "./run-brvm-listings";
 import { runWithFetchDeadline } from "./fetch-budget";
 import {
   persistDiscrepancies,
@@ -403,6 +404,30 @@ export async function runFullIngestion(options: RunFullIngestionOptions = {}): P
     // Priorité fraîcheur : BRVM (1 page de cours) puis Sika (tableau A–Z).
     // Richbourse indices = 1 page ; ses cotations (1 page / ticker) viennent après la persistance.
     await runLoggedConnector(brvmConnector, { indices: flags.brvmIndices, quotes: flags.brvmQuotes }, tickers);
+    // Veille de la cote : nouvelles cotations (fiche de base + cours du jour),
+    // absences, changements de symbole. Lit la page déjà téléchargée.
+    const brvmListing = brvmConnector.lastOfficialListing;
+    if (!flags.listingWatch) {
+      skip("brvm-listings", "INGESTION_ENABLE_LISTING_WATCH=false", false);
+    } else if (brvmListing && brvmListing.quotes.length > 0) {
+      await timed("brvm-listings", async () => {
+        try {
+          const sync = await withTimeout(
+            syncBrvmListings(prisma, brvmListing),
+            Math.min(15_000, Math.max(2_000, budget.remainingMs() - INGEST_SAFETY_MS)),
+            "veille cote BRVM"
+          );
+          for (const [ticker, id] of sync.createdIds) {
+            companyIdByTicker.set(ticker, id);
+            tickers.push(ticker);
+          }
+          allPriceQuotes.push(...sync.createdQuotes);
+          if (sync.events.length > 0) logger(`[ingest] brvm-listings events=${sync.events.length} created=${sync.created.length}`);
+        } catch (err) {
+          logger(`[ingest] veille cote BRVM ignorée : ${err instanceof Error ? err.message : String(err)}`);
+        }
+      });
+    }
     await runLoggedConnector(
       sikafinanceConnector,
       { indices: flags.sikafinanceIndices, quotes: flags.sikafinanceQuotes },

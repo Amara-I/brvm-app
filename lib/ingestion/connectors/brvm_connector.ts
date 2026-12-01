@@ -20,7 +20,7 @@
 
 import * as cheerio from "cheerio";
 import { fetchHtml } from "../http-client";
-import { parseBrvmIndicesPage, parseBrvmQuotesPage } from "../brvm-market-parser";
+import { parseBrvmIndicesPage, parseBrvmQuotesPage, type ParsedBrvmQuote } from "../brvm-market-parser";
 import { parseFrenchNumber, toIsoDate, lastBusinessDay } from "../parse-utils";
 import { mergeBrvmDividendRows, parseBrvmDividendPage } from "../brvm-dividend-parser";
 import type {
@@ -34,8 +34,22 @@ import type {
 
 const BASE_URL = "https://www.brvm.org";
 
+/** Liste officielle complète lue par le dernier `fetchQuotes` (veille des cotations). */
+export interface BrvmOfficialListing {
+  date: string;
+  fetchedAt: string;
+  quotes: ParsedBrvmQuote[];
+}
+
 export class BrvmConnector implements MarketDataConnector {
   readonly source = "BRVM_OFFICIEL" as const;
+
+  /**
+   * Toutes les lignes du tableau officiel, y compris les symboles inconnus en
+   * base (filtrés de `fetchQuotes`). Lu par `syncBrvmListings` sans nouvelle
+   * requête (Crawl-delay 10 s de brvm.org).
+   */
+  lastOfficialListing: BrvmOfficialListing | null = null;
 
   async fetchIndices(date?: string): Promise<ConnectorResult<RawIndexQuote[]>> {
     const isoDate = date ?? toIsoDate(lastBusinessDay());
@@ -85,9 +99,10 @@ export class BrvmConnector implements MarketDataConnector {
         };
       }
 
+      this.lastOfficialListing = { date: isoDate, fetchedAt, quotes: parsed.quotes };
       const results: RawPriceQuote[] = parsed.quotes
         .filter((q) => wanted.has(q.ticker))
-        .map((q) => ({ ...q, source: this.source, fetchedAt }));
+        .map(({ symbol: _symbol, name: _name, ...q }) => ({ ...q, source: this.source, fetchedAt }));
 
       return { ok: true, source: this.source, data: results, fetchedAt };
     } catch (err) {

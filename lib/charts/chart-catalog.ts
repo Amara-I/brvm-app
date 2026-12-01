@@ -13,6 +13,7 @@ import {
 } from "@/lib/cache/market-cache";
 import { COMPANIES_FULL_TAG } from "@/lib/cache/revalidate-quotes";
 import { normalizeExchange } from "@/lib/search/routes";
+import { onLiveExchanges } from "@/lib/markets/listing-scope";
 
 const NGX_FLAG = "🇳🇬";
 import {
@@ -110,6 +111,8 @@ async function loadChartCatalogUncached(): Promise<ChartCatalog> {
     prisma.company.findMany({
       where: {
         isActive: true,
+        // Places live seulement (la GSE a ses fiches avant d'être publiée).
+        exchange: onLiveExchanges(),
         OR: [
           { priceHistory: { some: { isCanonical: true } } },
           { chartSeries: { some: { pointCount: { gt: 0 } } } },
@@ -130,7 +133,7 @@ async function loadChartCatalogUncached(): Promise<ChartCatalog> {
       select: { code: true, name: true, exchange: true },
       orderBy: [{ exchange: "asc" }, { code: "asc" }],
     }),
-    prisma.company.count({ where: { isActive: true } }),
+    prisma.company.count({ where: { isActive: true, exchange: onLiveExchanges() } }),
     prisma.marketIndex.count(),
   ]);
 
