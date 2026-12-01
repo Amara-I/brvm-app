@@ -35,7 +35,7 @@ export async function loadNgxYearlyCloses(tickers: readonly string[]): Promise<R
       where: { kind: "COMPANY", exchange: "NGX", rangeKey: "1A", symbol: { in: unique } },
       select: { symbol: true, meta: true },
     }),
-    actionsByTicker().catch(() => new Map<string, AdjustmentAction[]>()),
+    actionsByTicker("NGX").catch(() => new Map<string, AdjustmentAction[]>()),
   ]);
 
   const found = new Set<string>();

@@ -57,7 +57,7 @@ export async function GET(request: NextRequest) {
       isCanonical: true,
     },
   });
-  const actions = await actionsByTicker().catch(() => new Map());
+  const actions = await actionsByTicker(exchange).catch(() => new Map());
   const byCompany = new Map<string, SessionCloseRow[]>();
   for (const row of priceRows) {
     const close = Number(row.closePrice);

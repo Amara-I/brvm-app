@@ -29,16 +29,22 @@ export interface PriceAlertEvalSummary {
  */
 export async function evaluateActivePriceAlerts(options?: {
   tickers?: string[];
+  /** Sociétés précises (clé sûre : le ticker n'est unique que par place). */
+  companyIds?: string[];
   /** Places couvertes (ex. ["NGX"] après l'actualisation des cours NGX). Défaut : toutes. */
   exchanges?: AlertExchange[];
 }): Promise<PriceAlertEvalSummary> {
   const where: {
     status: PriceAlertStatus;
     ticker?: { in: string[] };
+    companyId?: { in: string[] };
     company?: { exchange: { in: AlertExchange[] } };
   } = { status: PriceAlertStatus.ACTIVE };
   if (options?.tickers?.length) {
     where.ticker = { in: options.tickers.map((t) => t.toUpperCase()) };
+  }
+  if (options?.companyIds?.length) {
+    where.companyId = { in: options.companyIds };
   }
   if (options?.exchanges?.length) {
     where.company = { exchange: { in: options.exchanges } };

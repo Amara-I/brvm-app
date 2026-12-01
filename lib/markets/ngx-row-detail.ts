@@ -113,7 +113,7 @@ async function loadSeriesBundle(companyId: string, ticker: string): Promise<Seri
         select: { points: true, pointCount: true, meta: true },
       })
       .catch(() => null),
-    actionsByTicker().catch(() => new Map()),
+    actionsByTicker("NGX").catch(() => new Map()),
   ]);
   const acts = actions.get(ticker) ?? [];
   const toYearly = (closes: Record<string, number>, adjusted: boolean): Record<number, number> => {

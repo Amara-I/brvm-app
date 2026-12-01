@@ -2,8 +2,9 @@
 // Lecture graphes / sparklines : 1 ligne JSON au lieu de scanner price_history.
 
 import type { LiveMarketCode } from "@/lib/markets/registry";
+import { chartSeriesUniqueWhere, listingMapKey } from "@/lib/markets/company-lookup";
 import { Prisma } from "@prisma/client";
-import type { PrismaClient } from "@prisma/client";
+import type { ExchangeCode, PrismaClient } from "@prisma/client";
 import { prisma } from "../prisma";
 import { isMissingDatabaseObject } from "../db/is-database-unavailable";
 import { dedupeChartPointsByDay, type ChartClosePoint } from "./indicators";
@@ -128,7 +129,8 @@ async function upsertRangeRows(opts: {
   kind: ChartSeriesKindCode;
   symbol: string;
   companyId: string | null;
-  exchange?: LiveMarketCode;
+  /** Place de la série (clé d'unicité avec kind/symbol/range). Défaut BRVM. */
+  exchange?: ExchangeCode;
   full: ChartClosePoint[];
   sources: string[];
   adjustmentFingerprint?: string;
@@ -140,6 +142,15 @@ async function upsertRangeRows(opts: {
     ...(opts.adjustmentFingerprint ? { adjustmentFingerprint: opts.adjustmentFingerprint } : {}),
   };
   const fingerprint = fingerprintForSeries(full);
+  // Pas d'`upsert` Prisma : il se traduit par `INSERT … ON CONFLICT (exchange,
+  // kind, symbol, range_key)`, qui exige l'index de la migration 0.2. Lire les
+  // ids existants puis `update`/`create` fonctionne avant comme après la
+  // migration (expand/contract) et garde la clé (place, symbole, fenêtre).
+  const existing = await db.chartSeries.findMany({
+    where: { exchange, kind, symbol, rangeKey: { in: [...CHART_SERIES_RANGE_KEYS] } },
+    select: { id: true, rangeKey: true },
+  });
+  const idByRange = new Map(existing.map((row) => [row.rangeKey, row.id] as const));
   // Fenêtres en parallèle : 7 aller-retours séquentiels par titre coûtent cher
   // quand la base est distante (le pool Prisma borne la concurrence réelle).
   await Promise.all(
@@ -158,11 +169,9 @@ async function upsertRangeRows(opts: {
         meta: meta as unknown as Prisma.InputJsonValue,
         builtAt: new Date(),
       };
-      await db.chartSeries.upsert({
-        where: { uniq_chart_series_kind_symbol_range: { kind, symbol, rangeKey } },
-        create: { kind, symbol, rangeKey, ...data },
-        update: data,
-      });
+      const id = idByRange.get(rangeKey);
+      if (id) await db.chartSeries.update({ where: { id }, data });
+      else await db.chartSeries.create({ data: { kind, symbol, rangeKey, ...data } });
     })
   );
   const upserted = CHART_SERIES_RANGE_KEYS.length;
@@ -173,17 +182,13 @@ export async function readCachedChartSeries(
   db: PrismaClient,
   kind: ChartSeriesKindCode,
   symbol: string,
-  rangeKey: ChartSeriesRangeKey
+  rangeKey: ChartSeriesRangeKey,
+  /** Place de la série : ETI NGX et ETI GSE sont deux lignes distinctes. Défaut BRVM. */
+  exchange: ExchangeCode = "BRVM"
 ): Promise<{ points: ChartClosePoint[]; meta: ChartSeriesMetaPayload | null; fingerprint: string } | null> {
   try {
     const row = await db.chartSeries.findUnique({
-      where: {
-        uniq_chart_series_kind_symbol_range: {
-          kind,
-          symbol: symbol.toUpperCase(),
-          rangeKey,
-        },
-      },
+      where: chartSeriesUniqueWhere(exchange, kind, symbol, rangeKey),
       select: { points: true, meta: true, fingerprint: true, pointCount: true },
     });
     if (!row || row.pointCount === 0) return null;
@@ -202,11 +207,11 @@ export async function readCachedSparkSeriesByTicker(
 ): Promise<Record<string, ChartClosePoint[]> | null> {
   try {
     const rows = await db.chartSeries.findMany({
-      where: { kind: "COMPANY", rangeKey: "SPARK", company: { exchange: "BRVM" } },
+      where: { kind: "COMPANY", rangeKey: "SPARK", exchange: "BRVM", company: { exchange: "BRVM" } },
       select: { symbol: true, points: true, pointCount: true, meta: true },
     });
     if (rows.length === 0) return null;
-    const byTicker = await actionsByTicker();
+    const byTicker = await actionsByTicker("BRVM");
     const out: Record<string, ChartClosePoint[]> = {};
     for (const row of rows) {
       if (row.pointCount === 0) continue;
@@ -334,6 +339,8 @@ async function loadClosesSince(
 
 export interface TipChartSeriesOptions {
   companyTickers?: string[];
+  /** Place des `companyTickers` (le ticker n'est unique que par place). Défaut BRVM. */
+  exchange?: LiveMarketCode;
   indexCodes?: string[];
   timeBudgetMs?: number;
   logger?: (msg: string) => void;
@@ -358,10 +365,11 @@ export async function tipLatestChartPoints(
   const indices = [...new Set((options.indexCodes ?? []).map((t) => t.toUpperCase()))].sort();
 
   try {
-    const actionMap = companies.length > 0 ? await actionsByTicker() : new Map();
+    const tipExchange = options.exchange ?? "BRVM";
+    const actionMap = companies.length > 0 ? await actionsByTicker(tipExchange) : new Map();
     const companyRows = companies.length
       ? await db.company.findMany({
-          where: { isActive: true, ticker: { in: companies } },
+          where: { isActive: true, exchange: tipExchange, ticker: { in: companies } },
           select: { id: true, ticker: true, exchange: true },
         })
       : [];
@@ -376,7 +384,7 @@ export async function tipLatestChartPoints(
       const company = companyByTicker.get(ticker);
       if (!company) continue;
       const actions = actionMap.get(ticker) ?? [];
-      const cached = await readCachedChartSeries(db, "COMPANY", ticker, "MAX");
+      const cached = await readCachedChartSeries(db, "COMPANY", ticker, "MAX", company.exchange);
       if (!cached) {
         logTip(`[charts] ${ticker} sans cache — pas de rebuild complet dans le cron`);
         continue;
@@ -426,7 +434,7 @@ export async function tipLatestChartPoints(
         }
         const index = indexByCode.get(code);
         if (!index) continue;
-        const cached = await readCachedChartSeries(db, "INDEX", code, "MAX");
+        const cached = await readCachedChartSeries(db, "INDEX", code, "MAX", index.exchange);
         if (!cached) continue;
         const last = cached.points[cached.points.length - 1]?.time ?? null;
         const since = last ? shiftIsoDate(last, -8) : "1990-01-01";
@@ -484,60 +492,67 @@ export async function tipLatestChartPoints(
 async function keepStaleSymbols(
   db: PrismaClient,
   kind: ChartSeriesKindCode,
-  symbols: Array<{ id: string; symbol: string }>,
-  actionsFor: (symbol: string) => AdjustmentAction[],
+  symbols: Array<{ id: string; symbol: string; exchange: ExchangeCode }>,
+  actionsFor: (row: { symbol: string; exchange: ExchangeCode }) => AdjustmentAction[],
   depthCheck = false,
   oldestFirst = false
-): Promise<Array<{ id: string; symbol: string }>> {
+): Promise<Array<{ id: string; symbol: string; exchange: ExchangeCode }>> {
   if (symbols.length === 0) return symbols;
-  const names = symbols.map((row) => row.symbol);
+  const names = [...new Set(symbols.map((row) => row.symbol))];
+  const exchanges = [...new Set(symbols.map((row) => row.exchange))];
+  const ids = symbols.map((row) => row.id);
+  // Clé (place, symbole) : un ETI NGX ne doit pas masquer le cache d'un ETI GSE.
+  const keyOf = (row: { symbol: string; exchange: string }) => listingMapKey(row.exchange, row.symbol);
   const caches = await db.chartSeries.findMany({
-    where: { kind, rangeKey: "MAX", symbol: { in: names } },
-    select: { symbol: true, lastDate: true, meta: true, pointCount: true },
+    where: { kind, rangeKey: "MAX", exchange: { in: exchanges }, symbol: { in: names } },
+    select: { symbol: true, exchange: true, lastDate: true, meta: true, pointCount: true },
   });
-  const cacheBySymbol = new Map(caches.map((row) => [row.symbol, row]));
+  const cacheBySymbol = new Map(caches.map((row) => [keyOf(row), row]));
+  // Lectures canoniques par id (société / indice) : jamais par symbole seul.
+  const keyById = new Map(symbols.map((row) => [row.id, keyOf(row)] as const));
   let latest = new Map<string, string>();
   let days = new Map<string, number>();
   if (kind === "COMPANY") {
-    const rows = await db.$queryRaw<Array<{ symbol: string; last_date: Date; days: number }>>`
-      SELECT c.ticker AS symbol, MAX(ph.date) AS last_date, COUNT(DISTINCT ph.date) FILTER (WHERE ph.close_price > 0)::int AS days
+    const rows = await db.$queryRaw<Array<{ id: string; last_date: Date; days: number }>>`
+      SELECT c.id AS id, MAX(ph.date) AS last_date, COUNT(DISTINCT ph.date) FILTER (WHERE ph.close_price > 0)::int AS days
       FROM "companies" c
       JOIN "price_history" ph ON ph.company_id = c.id
       WHERE ph.is_canonical = true
         AND ph.date <= CURRENT_DATE
-        AND c.ticker IN (${Prisma.join(names)})
-      GROUP BY c.ticker
+        AND c.id IN (${Prisma.join(ids)})
+      GROUP BY c.id
     `;
-    latest = new Map(rows.map((row) => [row.symbol, isoDate(row.last_date)]));
-    days = new Map(rows.map((row) => [row.symbol, row.days]));
+    latest = new Map(rows.map((row) => [keyById.get(row.id) ?? row.id, isoDate(row.last_date)]));
+    days = new Map(rows.map((row) => [keyById.get(row.id) ?? row.id, row.days]));
   } else {
-    const rows = await db.$queryRaw<Array<{ symbol: string; last_date: Date; days: number }>>`
-      SELECT mi.code AS symbol, MAX(v.date) AS last_date, COUNT(DISTINCT v.date) FILTER (WHERE v.value > 0)::int AS days
+    const rows = await db.$queryRaw<Array<{ id: string; last_date: Date; days: number }>>`
+      SELECT mi.id AS id, MAX(v.date) AS last_date, COUNT(DISTINCT v.date) FILTER (WHERE v.value > 0)::int AS days
       FROM "market_indices" mi
       JOIN "market_index_values" v ON v.market_index_id = mi.id
       WHERE v.is_canonical = true
         AND v.date <= CURRENT_DATE
-        AND mi.code IN (${Prisma.join(names)})
-      GROUP BY mi.code
+        AND mi.id IN (${Prisma.join(ids)})
+      GROUP BY mi.id
     `;
-    latest = new Map(rows.map((row) => [row.symbol, isoDate(row.last_date)]));
-    days = new Map(rows.map((row) => [row.symbol, row.days]));
+    latest = new Map(rows.map((row) => [keyById.get(row.id) ?? row.id, isoDate(row.last_date)]));
+    days = new Map(rows.map((row) => [keyById.get(row.id) ?? row.id, row.days]));
   }
   const stale = symbols.filter((row) => {
-    const cache = cacheBySymbol.get(row.symbol);
+    const key = keyOf(row);
+    const cache = cacheBySymbol.get(key);
     const meta = (cache?.meta ?? null) as ChartSeriesMetaPayload | null;
     return chartSeriesNeedsRebuild({
       cacheLastDate: cache?.lastDate ? isoDate(cache.lastDate) : null,
-      latestCloseDate: latest.get(row.symbol) ?? null,
+      latestCloseDate: latest.get(key) ?? null,
       cacheFingerprint: meta?.adjustmentFingerprint,
-      actionsFingerprint: adjustmentFingerprint(actionsFor(row.symbol)),
+      actionsFingerprint: adjustmentFingerprint(actionsFor(row)),
       cachePoints: cache?.pointCount ?? null,
-      canonicalDays: depthCheck ? (days.get(row.symbol) ?? null) : null,
+      canonicalDays: depthCheck ? (days.get(key) ?? null) : null,
     });
   });
   if (!oldestFirst) return stale;
-  const lastOf = (symbol: string) => {
-    const d = cacheBySymbol.get(symbol)?.lastDate;
+  const lastOf = (_symbol: string, row: { symbol: string; exchange: string }) => {
+    const d = cacheBySymbol.get(keyOf(row))?.lastDate;
     return d ? isoDate(d) : "";
   };
   return orderOldestCacheFirst(stale, lastOf);
@@ -549,10 +564,13 @@ async function keepStaleSymbols(
  * séance relançait la tranche A–E et les derniers tickers (U–Z) n'étaient jamais repris
  * en semaine.
  */
-export function orderOldestCacheFirst<T extends { symbol: string }>(rows: T[], lastDateOf: (symbol: string) => string): T[] {
+export function orderOldestCacheFirst<T extends { symbol: string }>(
+  rows: T[],
+  lastDateOf: (symbol: string, row: T) => string
+): T[] {
   return [...rows].sort((a, b) => {
-    const da = lastDateOf(a.symbol);
-    const db = lastDateOf(b.symbol);
+    const da = lastDateOf(a.symbol, a);
+    const db = lastDateOf(b.symbol, b);
     if (da !== db) return da < db ? -1 : 1;
     return a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0;
   });
@@ -595,19 +613,20 @@ export async function refreshChartSeries(
       if (after) companies = companies.filter((row) => row.ticker > after);
       try {
         if (force) throw new ForceRebuild();
-        const actionMap = await actionsByTicker();
+        const actionMaps = new Map<string, Map<string, AdjustmentAction[]>>();
+        for (const ex of new Set(companies.map((row) => row.exchange))) actionMaps.set(ex, await actionsByTicker(ex));
         const stale = await keepStaleSymbols(
           db,
           "COMPANY",
-          companies.map((row) => ({ id: row.id, symbol: row.ticker })),
-          (symbol) => actionMap.get(symbol) ?? [],
+          companies.map((row) => ({ id: row.id, symbol: row.ticker, exchange: row.exchange })),
+          (row) => actionMaps.get(row.exchange)?.get(row.symbol) ?? [],
           depthCheck,
           // Sans curseur de reprise : caches les plus anciens d'abord (pas de famine alphabétique).
           !after
         );
-        const byTicker = new Map(companies.map((row) => [row.ticker, row] as const));
+        const byId = new Map(companies.map((row) => [row.id, row] as const));
         companies = stale.flatMap((row) => {
-          const co = byTicker.get(row.symbol);
+          const co = byId.get(row.id);
           return co ? [co] : [];
         });
       } catch (err) {
@@ -624,7 +643,7 @@ export async function refreshChartSeries(
           break;
         }
         const { points, sources } = await loadCanonicalCompanyCloses(db, co.id);
-        const presented = await presentCompanyCloses(db, co.id, co.ticker, dedupeChartPointsByDay(points));
+        const presented = await presentCompanyCloses(db, co.id, co.ticker, dedupeChartPointsByDay(points), co.exchange);
         const n = await upsertRangeRows({
           db,
           kind: "COMPANY",
@@ -656,12 +675,12 @@ export async function refreshChartSeries(
         const stale = await keepStaleSymbols(
           db,
           "INDEX",
-          indices.map((row) => ({ id: row.id, symbol: row.code })),
+          indices.map((row) => ({ id: row.id, symbol: row.code, exchange: row.exchange })),
           () => [],
           depthCheck
         );
-        const staleCodes = new Set(stale.map((row) => row.symbol));
-        indices = indices.filter((row) => staleCodes.has(row.code));
+        const staleIds = new Set(stale.map((row) => row.id));
+        indices = indices.filter((row) => staleIds.has(row.id));
       } catch (err) {
         if (!(err instanceof ForceRebuild) && !isMissingDatabaseObject(err)) {
           log(options, `fraîcheur indices ignorée : ${err instanceof Error ? err.message : String(err)}`);

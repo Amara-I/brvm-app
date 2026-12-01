@@ -97,7 +97,7 @@ async function loadDividendCalendarFromDb(): Promise<DividendCalendarDataset> {
 
   let actions = new Map<string, AdjustmentAction[]>();
   try {
-    actions = await actionsByTicker();
+    actions = await actionsByTicker("BRVM");
   } catch {
     actions = new Map();
   }

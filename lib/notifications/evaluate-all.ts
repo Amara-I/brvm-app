@@ -30,7 +30,7 @@ import {
   utcDateDaysAgo,
 } from "./logic";
 import { getPrefsMap } from "./prefs";
-import { amountKey, dedupeKey, sessionDateOf, SIGNAL_REPEAT_WINDOW_DAYS } from "./dedupe";
+import { amountKey, dedupeKey, dedupeSymbol, sessionDateOf, SIGNAL_REPEAT_WINDOW_DAYS } from "./dedupe";
 import {
   type AlertHorizonCode,
   type PrefsSnapshot,
@@ -247,7 +247,7 @@ async function loadLatestQuotes(
 }
 
 async function dailyMove(quote: LatestQuote): Promise<{ change: number | null; close: number }> {
-  const actions = await actionsForTicker(quote.ticker);
+  const actions = await actionsForTicker(quote.ticker, quote.companyId, quote.exchange);
   const date = quote.date.toISOString().slice(0, 10);
   const close = quote.close / priceDivisor(actions, date);
   const prev = await prisma.priceHistory.findFirst({
@@ -288,13 +288,17 @@ async function evaluateUserRules(opts: {
   const ruleTickers = [...new Set(rules.map((r) => r.ticker).filter((t): t is string => Boolean(t)))];
   const quotes = ruleTickers.length ? await loadLatestQuotes(ruleTickers, opts.exchanges) : [];
   const quoteByTicker = new Map(quotes.map((q) => [q.ticker, q]));
+  // Société de la règle d'abord (clé sûre depuis la 0.2), ticker pour les règles anciennes sans companyId.
+  const quoteByCompany = new Map(quotes.map((q) => [q.companyId, q]));
+  const quoteForRule = (rule: { companyId: string | null; ticker: string | null }) =>
+    rule.companyId ? quoteByCompany.get(rule.companyId) : rule.ticker ? quoteByTicker.get(rule.ticker) : undefined;
 
   for (const rule of rules) {
     const prefs = prefsByUser.get(rule.userId) ?? undefined;
     const params = asRecord(rule.params);
 
     if (rule.kind === AlertRuleKind.DAILY_MOVE && rule.ticker) {
-      const quote = quoteByTicker.get(rule.ticker);
+      const quote = quoteForRule(rule);
       if (!quote) continue;
       const threshold = clampDailyMovePct(numParam(params.percent) ?? 5);
       const move = await dailyMove(quote);
@@ -332,7 +336,7 @@ async function evaluateUserRules(opts: {
     }
 
     if (rule.kind === AlertRuleKind.HORIZON_MOVE && rule.ticker) {
-      const quote = quoteByTicker.get(rule.ticker);
+      const quote = quoteForRule(rule);
       if (!quote) continue;
       const horizon = params.horizon === "1M" ? "1M" : "1S";
       const threshold = clampDailyMovePct(numParam(params.percent) ?? 5);
@@ -347,7 +351,7 @@ async function evaluateUserRules(opts: {
         select: { closePrice: true, date: true },
       });
       if (!past) continue;
-      const horizonActions = await actionsForTicker(quote.ticker);
+      const horizonActions = await actionsForTicker(quote.ticker, quote.companyId, quote.exchange);
       const pastDate = past.date.toISOString().slice(0, 10);
       const quoteDate = quote.date.toISOString().slice(0, 10);
       const pastClose = Number(past.closePrice) / priceDivisor(horizonActions, pastDate);
@@ -452,12 +456,12 @@ async function evaluatePortfolioAlerts(opts: {
         prefs,
         now: opts.now,
         payload: { change, threshold, kind: "holding_move", session },
-        dedupeKey: dedupeKey("PF_MOVE", h.company.ticker, session),
+        dedupeKey: dedupeKey("PF_MOVE", dedupeSymbol(quote.exchange, h.company.ticker), session),
       });
       if (emitted.created) result.triggered += 1;
     }
 
-    const positionActions = await actionsForTicker(h.company.ticker);
+    const positionActions = await actionsForTicker(h.company.ticker, h.companyId, quote.exchange);
     const positionBasis = operationDateFromTrade({
       tradedAt: (h.buyDate ?? h.createdAt).toISOString(),
       notes: h.notes,
@@ -479,7 +483,7 @@ async function evaluatePortfolioAlerts(opts: {
         prefs,
         now: opts.now,
         payload: { kind: "target", target, close: comparableClose, session },
-        dedupeKey: dedupeKey("PF_TARGET", h.company.ticker, amountKey(target)),
+        dedupeKey: dedupeKey("PF_TARGET", dedupeSymbol(quote.exchange, h.company.ticker), amountKey(target)),
       });
       if (emitted.created) result.triggered += 1;
     }
@@ -494,7 +498,7 @@ async function evaluatePortfolioAlerts(opts: {
         prefs,
         now: opts.now,
         payload: { kind: "stop", stop, close: comparableClose, session },
-        dedupeKey: dedupeKey("PF_STOP", h.company.ticker, amountKey(stop)),
+        dedupeKey: dedupeKey("PF_STOP", dedupeSymbol(quote.exchange, h.company.ticker), amountKey(stop)),
       });
       if (emitted.created) result.triggered += 1;
     }
@@ -523,10 +527,11 @@ async function evaluateWatchlistAlerts(opts: {
   const prefsByUser = await getPrefsMap([...new Set(items.map((i) => i.userId))]);
   const watched = [...new Set(items.map((i) => i.ticker))];
   const quotes = await loadLatestQuotes(watched, opts.exchanges);
-  const quoteByTicker = new Map(quotes.map((q) => [q.ticker, q]));
+  // Clé = société (un ETI NGX et un ETI GSE sont deux lignes de watchlist distinctes).
+  const quoteByCompany = new Map(quotes.map((q) => [q.companyId, q]));
 
-  const moveByTicker = new Map<string, { change: number | null; close: number }>();
-  for (const q of quotes) moveByTicker.set(q.ticker, await dailyMove(q));
+  const moveByCompany = new Map<string, { change: number | null; close: number }>();
+  for (const q of quotes) moveByCompany.set(q.companyId, await dailyMove(q));
 
   // Dividendes canoniques BRVM dont le détachement approche.
   const brvmCompanyIds = quotes.filter((q) => q.exchange === "BRVM").map((q) => q.companyId);
@@ -551,10 +556,10 @@ async function evaluateWatchlistAlerts(opts: {
   for (const item of items) {
     const prefs = prefsByUser.get(item.userId);
     if (!prefs?.watchlistEnabled) continue;
-    const quote = quoteByTicker.get(item.ticker);
+    const quote = quoteByCompany.get(item.companyId);
     if (!quote) continue;
 
-    const move = moveByTicker.get(item.ticker);
+    const move = moveByCompany.get(item.companyId);
     const threshold = clampDailyMovePct(prefs.watchlistMovePct);
     if (move?.change != null && dailyMoveHits(move.change, threshold)) {
       const session = sessionDateOf(quote.date);
@@ -568,7 +573,7 @@ async function evaluateWatchlistAlerts(opts: {
         prefs,
         now: opts.now,
         payload: { kind: "watchlist_move", change: move.change, threshold, close: move.close, session },
-        dedupeKey: dedupeKey("WL_MOVE", item.ticker, session),
+        dedupeKey: dedupeKey("WL_MOVE", dedupeSymbol(quote.exchange, item.ticker), session),
       });
       if (emitted.created) result.triggered += 1;
     }
@@ -589,7 +594,7 @@ async function evaluateWatchlistAlerts(opts: {
         now: opts.now,
         allowSameText: true,
         payload: { kind: "watchlist_dividend", year: d.year, amount, exDate: exDay },
-        dedupeKey: dedupeKey("WL_DIV", item.ticker, d.year, exDay),
+        dedupeKey: dedupeKey("WL_DIV", dedupeSymbol(quote.exchange, item.ticker), d.year, exDay),
       });
       if (emitted.created) result.triggered += 1;
     }
@@ -639,14 +644,17 @@ async function evaluateSignalAlerts(opts: {
   if (watchers.size === 0) return result;
 
   // Place de chaque titre suivi : BRVM et NGX → signal technique (lib/technical-analysis) ; score = note de la place.
+  // Bornée aux places demandées : un homonyme d'une autre place (ETI GSE) ne
+  // doit pas écraser la place d'un ticker suivi (ETI NGX).
   const placed = await prisma.company.findMany({
-    where: { ticker: { in: [...watchers.keys()] } },
+    where: { ticker: { in: [...watchers.keys()] }, exchange: { in: opts.exchanges } },
     select: { ticker: true, exchange: true },
   });
   const exchangeByTicker = new Map(placed.map((c) => [c.ticker, alertExchangeOf(c.exchange)] as const));
   // Restreint aux places demandées (ex. NGX seule après l'actualisation NGX).
   for (const ticker of [...watchers.keys()]) {
-    if (!opts.exchanges.includes(exchangeByTicker.get(ticker) ?? "BRVM")) watchers.delete(ticker);
+    const placeOf = exchangeByTicker.get(ticker);
+    if (!placeOf || !opts.exchanges.includes(placeOf)) watchers.delete(ticker);
   }
   result.checked = watchers.size;
   if (watchers.size === 0) return result;
@@ -721,7 +729,7 @@ async function evaluateSignalAlerts(opts: {
         prefs,
         now: opts.now,
         payload: { signal: label, score, stage: m.stage ?? null },
-        dedupeKey: dedupeKey("SIGNAL", ticker, label, opts.today),
+        dedupeKey: dedupeKey("SIGNAL", dedupeSymbol(exchange, ticker), label, opts.today),
       });
       if (emitted.created) {
         result.triggered += 1;

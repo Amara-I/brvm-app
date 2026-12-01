@@ -12,8 +12,8 @@ const SCAN = ["app", "components", "lib", "middleware.ts"];
 const EXCLUDE = new Set([path.join("lib", "markets", "registry.ts")]);
 const PATTERN = /"BRVM" \| "NGX"|\["BRVM", ?"NGX"\]|[!=]== "NGX"|[!=]== "BRVM"|"XOF" \| "NGN"/;
 
-/** Plafond après la phase 0.1 (221 lignes dans 76 fichiers avant, hors scripts). */
-const MAX_HARDCODED_LINES = 50;
+/** Plafond après la phase 0.2 (50 après la 0.1 ; 221 lignes dans 76 fichiers avant, hors scripts). */
+const MAX_HARDCODED_LINES = 49;
 
 function walk(rel: string, out: string[]): void {
   const abs = path.join(ROOT, rel);

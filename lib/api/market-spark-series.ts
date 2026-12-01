@@ -101,7 +101,7 @@ export async function getMarketSparkSeriesByTicker(): Promise<Record<string, Cha
 
   const raw = sparkFromRows(companies, rows);
   try {
-    const byTicker = await actionsByTicker();
+    const byTicker = await actionsByTicker("BRVM");
     for (const company of companies) {
       const actions = byTicker.get(company.ticker) ?? [];
       if (actions.length === 0) continue;
@@ -150,7 +150,7 @@ export async function getMarketDayChangeByTicker(): Promise<Record<string, numbe
 
   let actions = new Map<string, AdjustmentAction[]>();
   try {
-    actions = await actionsByTicker();
+    actions = await actionsByTicker("BRVM");
   } catch {
     actions = new Map();
   }

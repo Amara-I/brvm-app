@@ -82,7 +82,7 @@ async function loadSeries(
           })
           .catch(() => [])
       : Promise.resolve([]),
-    actionsByTicker().catch(() => new Map()),
+    actionsByTicker("NGX").catch(() => new Map()),
   ]);
   const adjusted = (row: { symbol: string; points: unknown; meta: unknown }) => {
     const acts = actions.get(row.symbol) ?? [];

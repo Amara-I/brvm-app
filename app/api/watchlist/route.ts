@@ -1,6 +1,6 @@
 // GET/POST/DELETE /api/watchlist — liste de suivi (compte connecté).
 
-import { onLiveExchanges } from "@/lib/markets/listing-scope";
+import { LIVE_FIRST_ORDER, liveTickerWhere } from "@/lib/markets/company-lookup";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth/get-current-user";
@@ -32,12 +32,13 @@ export async function POST(request: NextRequest) {
 
   const parsed = watchlistTickerSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiValidationError(parsed.error);
-  const { ticker } = parsed.data;
+  const { ticker, exchange } = parsed.data;
 
-  // Comme pour les alertes : le ticker est unique toutes places confondues
-  // (BRVM ou NGX) ; les indices ne sont pas des sociétés.
+  // Clé (place, ticker) : place transmise par le client si connue, sinon places
+  // live dans l'ordre du registre (BRVM puis NGX). Les indices ne sont pas des sociétés.
   const company = await prisma.company.findFirst({
-    where: { ticker, exchange: onLiveExchanges() },
+    where: liveTickerWhere(ticker, exchange),
+    orderBy: LIVE_FIRST_ORDER,
     select: { id: true, ticker: true },
   });
   if (!company) return apiError(`Ticker inconnu : ${ticker}`, 404);
@@ -65,10 +66,18 @@ export async function DELETE(request: NextRequest) {
 
   const parsed = watchlistTickerSchema.safeParse({
     ticker: request.nextUrl.searchParams.get("ticker") ?? "",
+    exchange: request.nextUrl.searchParams.get("exchange") ?? undefined,
   });
   if (!parsed.success) return apiValidationError(parsed.error);
 
   // Idempotent : retirer une société absente de la liste n'est pas une erreur.
-  await prisma.watchlistItem.deleteMany({ where: { userId, ticker: parsed.data.ticker } });
+  // Avec `exchange`, seule la ligne de cette place est retirée (homonymes ETI/TOTAL).
+  await prisma.watchlistItem.deleteMany({
+    where: {
+      userId,
+      ticker: parsed.data.ticker,
+      ...(parsed.data.exchange ? { company: { exchange: parsed.data.exchange } } : {}),
+    },
+  });
   return apiSuccess({ ticker: parsed.data.ticker, watched: false }, { headers: privateCacheHeaders() });
 }

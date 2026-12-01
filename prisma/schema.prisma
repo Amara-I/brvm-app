@@ -43,9 +43,10 @@ datasource db {
 // ─────────────────────────────────────────────────────────────────────────
 
 /// Origine d'une donnée financière, pour traçabilité et réconciliation.
-/// Ordre de priorité : BRVM_OFFICIEL > NGX_OFFICIEL > SIKAFINANCE > OUESTBOURSE > RICHBOURSE > MANUEL.
+/// Ordre de priorité : BRVM_OFFICIEL > NGX_OFFICIEL > GSE_OFFICIEL > SIKAFINANCE > OUESTBOURSE > RICHBOURSE > MANUEL.
 /// NGX_OFFICIEL ne s'applique qu'aux instruments NGX : un cours BRVM reste prioritaire
 /// si les deux sources étaient un jour présentes sur la même ligne.
+/// GSE_OFFICIEL = tables officielles gse.com.gh (Ghana Stock Exchange), GSE seulement.
 /// OUESTBOURSE = historique public ouestbourse.com (Supabase `brvm_price_history`).
 /// MANUEL = saisie humaine de secours (fallback admin) quand les sources échouent.
 enum DataSource {
@@ -55,14 +56,18 @@ enum DataSource {
   OUESTBOURSE
   RICHBOURSE
   MANUEL
+  GSE_OFFICIEL
 
   @@map("data_source")
 }
 
 /// Place de cotation. BRVM = défaut historique (lignes existantes).
+/// GSE (Ghana) existe en base depuis la phase 0.2 mais reste hors ligne
+/// (`live: false` dans `lib/markets/registry.ts`) : aucune page ni API ne la lit.
 enum ExchangeCode {
   BRVM
   NGX
+  GSE
 
   @@map("exchange_code")
 }
@@ -284,7 +289,8 @@ enum NotificationDeliveryMode {
 // (façon Ouestbourse : filtres rapides par secteur/pays), sans dupliquer les
 // libellés/emojis drapeaux à chaque société.
 
-/// Pays de domiciliation. UEMOA pour la BRVM ; Nigeria (NG) pour la NGX.
+/// Pays de domiciliation. UEMOA pour la BRVM ; Nigeria (NG) pour la NGX ;
+/// Ghana (GH, `country_gh`) pour la GSE (ligne créée par la migration 0.2).
 /// Reprend le champ `country` + emoji `flag` du JSX (ex: "Côte d'Ivoire" / 🇨🇮).
 model Country {
   id        String    @id @default(cuid())
@@ -330,9 +336,10 @@ model Company {
   exchange    ExchangeCode @default(BRVM)
   /// ISO 4217 du cours stocké. BRVM = XOF (affiché FCFA). NGX = NGN.
   currency    String       @default("XOF")
-  /// Symbole. Unique globalement tant qu'aucune collision BRVM/NGX n'existe
-  /// (vérifié le 27/10/2026). La clé métier sûre est (exchange, ticker).
-  ticker      String    @unique
+  /// Symbole, unique PAR PLACE seulement : ETI et TOTAL existent à la NGX et
+  /// à la GSE. Clé métier = (exchange, ticker) (`uniq_company_exchange_ticker`).
+  /// Ne jamais chercher une société par ticker seul (cf. `lib/markets/company-lookup.ts`).
+  ticker      String
   name        String
   /// Code ISIN officiel (absent du JSX actuel, à compléter via BRVM.org).
   isin        String?   @unique
@@ -382,7 +389,7 @@ model Company {
   chartSeries       ChartSeries[]
   corporateActions  CorporateAction[]
 
-  @@unique([exchange, ticker], name: "uniq_company_exchange_ticker")
+  @@unique([exchange, ticker], name: "uniq_company_exchange_ticker", map: "uniq_company_exchange_ticker")
   @@index([exchange])
   @@index([sectorId])
   @@index([countryId])
@@ -505,9 +512,8 @@ model PriceHistory {
 model ChartSeries {
   id          String          @id @default(cuid())
   kind        ChartSeriesKind
-  /// Place du symbole. Défaut BRVM. L'unicité reste (kind, symbol, range)
-  /// tant que les tickers ne se croisent pas ; `exchange` évite d'afficher
-  /// une série NGX sur un graphe BRVM si on filtre explicitement.
+  /// Place du symbole. Défaut BRVM. Unicité (exchange, kind, symbol, range) :
+  /// un même symbole peut exister sur deux places (ETI NGX / ETI GSE).
   exchange    ExchangeCode    @default(BRVM)
   /// Ticker société (SNTS) ou code d'indice (BRVM_COMPOSITE, NGX_ASI).
   symbol      String
@@ -526,7 +532,7 @@ model ChartSeries {
   builtAt     DateTime        @default(now()) @map("built_at")
   updatedAt   DateTime        @updatedAt @map("updated_at")
 
-  @@unique([kind, symbol, rangeKey], name: "uniq_chart_series_kind_symbol_range")
+  @@unique([exchange, kind, symbol, rangeKey], name: "uniq_chart_series_exchange_kind_symbol_range", map: "uniq_chart_series_exchange_kind_symbol_range")
   @@index([companyId])
   @@index([kind, rangeKey])
   @@index([exchange, kind, rangeKey])

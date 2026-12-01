@@ -1,6 +1,7 @@
 // GET/POST /api/alerts — alertes de seuil de cours (compte connecté).
 
-import { onLiveExchanges } from "@/lib/markets/listing-scope";
+import { LIVE_FIRST_ORDER, liveTickerWhere } from "@/lib/markets/company-lookup";
+import { LIVE_MARKET_CODES } from "@/lib/markets/registry";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { PriceAlertDirection, PriceAlertStatus } from "@prisma/client";
@@ -19,6 +20,8 @@ const createSchema = z.object({
   direction: z.enum(["ABOVE", "BELOW"]),
   targetPrice: z.coerce.number().positive("Le seuil doit être positif"),
   note: z.string().trim().max(200).optional().nullable(),
+  /** Place du titre (optionnelle, places live) : clé (place, ticker). */
+  exchange: z.enum(LIVE_MARKET_CODES).optional(),
 });
 
 function serializeAlert(a: {
@@ -83,9 +86,10 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) return apiValidationError(parsed.error);
 
   const ticker = parsed.data.ticker.toUpperCase();
-  // Le ticker est unique toutes places confondues : BRVM (FCFA) ou NGX (naira). Les indices ne sont pas des sociétés.
+  // Clé (place, ticker) : place du client si fournie, sinon BRVM puis NGX. Les indices ne sont pas des sociétés.
   const company = await prisma.company.findFirst({
-    where: { ticker, exchange: onLiveExchanges() },
+    where: liveTickerWhere(ticker, parsed.data.exchange),
+    orderBy: LIVE_FIRST_ORDER,
     select: { id: true, ticker: true, exchange: true },
   });
   if (!company) return apiError(`Ticker inconnu : ${ticker}`, 404);
@@ -103,7 +107,7 @@ export async function POST(request: NextRequest) {
   });
 
   // Si le seuil est déjà atteint au moment de la création, déclencher tout de suite.
-  const evalResult = await evaluateActivePriceAlerts({ tickers: [company.ticker] });
+  const evalResult = await evaluateActivePriceAlerts({ tickers: [company.ticker], companyIds: [company.id] });
   await notifyFiredPriceAlerts(evalResult.fired).catch(() => undefined);
   const fresh = await prisma.priceAlert.findUnique({
     where: { id: created.id },

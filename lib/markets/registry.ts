@@ -9,11 +9,13 @@
 // - `live: true` = branchée sur la base (enum Prisma `ExchangeCode`) et visible.
 //   Le type `LiveMarketCode` est dérivé de ce drapeau ; un contrôle de type
 //   garantit qu'il reste inclus dans `ExchangeCode`.
+// - `DbMarketCode` = valeurs de l'enum en base (0.2 : BRVM, NGX, GSE). Une
+//   valeur lue en base n'est exposable qu'après `isLiveMarketCode`.
 // - La GSE est déclarée mais `live: false` / `routable: false` : aucune page,
-//   aucun menu, aucune API ne l'expose tant que les phases 0.2 → 2.x ne sont
-//   pas livrées.
+//   aucun menu, aucune API ne l'expose tant que les phases 1.x → 2.x ne sont
+//   pas livrées. Depuis la 0.2 elle existe dans l'enum `exchange_code`.
 
-import type { ExchangeCode } from "@prisma/client";
+import type { DataSource, ExchangeCode } from "@prisma/client";
 
 /** Toutes les places connues du registre (live ou en préparation). */
 export type MarketCode = "BRVM" | "NGX" | "GSE";
@@ -101,8 +103,8 @@ export interface MarketFeatures {
 }
 
 export interface MarketDataSources {
-  /** Source officielle (valeur de l'enum `DataSource`, ou future valeur). */
-  readonly official: string;
+  /** Source officielle : valeur de l'enum Prisma `DataSource` (GSE_OFFICIEL existe depuis la 0.2). */
+  readonly official: DataSource;
   /** Hôtes de documents considérés comme fiables (agent finance). */
   readonly documentHosts: readonly string[];
   /** Délai de politesse minimal entre deux requêtes (s). */
@@ -328,7 +330,7 @@ export const MARKET_REGISTRY = {
       sheetPrefix: "/marches/gse/actions",
     },
     indices: { headlineCode: "GSE_CI", headlineLabel: "GSE Composite" },
-    // Tout est fermé tant que les phases 0.2 → 2.x ne sont pas livrées.
+    // Tout est fermé tant que les phases 1.x → 2.x ne sont pas livrées.
     features: ALL_FEATURES_OFF,
     dataSources: { official: "GSE_OFFICIEL", documentHosts: ["gse.com.gh", "www.gse.com.gh"], crawlDelaySeconds: 2 },
     live: false,
@@ -347,6 +349,37 @@ export type LiveMarketCode = {
 // Garde-fou : une place live doit exister dans l'enum Prisma `ExchangeCode`.
 type AssertSubset<T extends U, U> = T;
 export type _LiveMarketsAreExchangeCodes = AssertSubset<LiveMarketCode, ExchangeCode>;
+
+/**
+ * Places présentes dans l'enum Postgres `exchange_code`, live ou non (phase 0.2 :
+ * la GSE existe en base mais reste cachée). Lire une colonne `exchange` renvoie
+ * un `DbMarketCode` ; seul un `LiveMarketCode` peut être exposé (pages, API, menus).
+ */
+export const DB_MARKET_CODES = ["BRVM", "NGX", "GSE"] as const satisfies readonly ExchangeCode[];
+export type DbMarketCode = (typeof DB_MARKET_CODES)[number];
+/** Place déclarée en base mais pas encore live (aujourd'hui : GSE). */
+export type HiddenDbMarketCode = Exclude<DbMarketCode, LiveMarketCode>;
+
+// Garde-fous : le tuple couvre tout l'enum Prisma, et chaque valeur de l'enum
+// a une entrée de registre (une place ajoutée en base sans registre ne compile pas).
+type _DbTupleIsComplete = AssertSubset<ExchangeCode, DbMarketCode>;
+type _ExchangeCodesAreMarkets = AssertSubset<ExchangeCode, MarketCode>;
+export type { _DbTupleIsComplete, _ExchangeCodesAreMarkets };
+
+/**
+ * Places dont les clés « symbole seul » existaient avant la 0.2 (analyses de
+ * graphes sauvegardées, clés anti-doublon des notifications). Liste figée : une
+ * nouvelle place (GSE) préfixe toujours ses clés, même une fois live.
+ */
+export const LEGACY_BARE_SYMBOL_MARKETS: readonly MarketCode[] = ["BRVM", "NGX"];
+
+export function usesBareSymbolKeys(code: string | null | undefined): boolean {
+  return code == null || code === "" || (LEGACY_BARE_SYMBOL_MARKETS as readonly string[]).includes(code);
+}
+
+export function isDbMarketCode(value: string | null | undefined): value is DbMarketCode {
+  return value != null && (DB_MARKET_CODES as readonly string[]).includes(value);
+}
 
 /** Ordre d'affichage canonique (BRVM d'abord). */
 export const MARKET_CODES: readonly MarketCode[] = ["BRVM", "NGX", "GSE"];

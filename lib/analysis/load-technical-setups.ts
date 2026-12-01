@@ -1,4 +1,6 @@
+import type { ExchangeCode } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { LIVE_MARKET_CODES } from "@/lib/markets/registry";
 import { fromCompactPoints, type ChartSeriesMetaPayload } from "@/lib/charts/chart-series-cache";
 import { adjustSeries, adjustmentFingerprint } from "@/lib/corporate-actions/adjust";
 import { actionsByTicker } from "@/lib/corporate-actions/load";
@@ -37,9 +39,11 @@ export function setupsFromCloses(seriesByTicker: Record<string, CloseInput[]>): 
   return setups;
 }
 
-async function loadCloses(tickers: string[]): Promise<Record<string, CloseInput[]>> {
+async function loadCloses(tickers: string[], exchanges: readonly ExchangeCode[]): Promise<Record<string, CloseInput[]>> {
+  // Le ticker n'est unique que par place (0.2) : séries et sociétés bornées aux
+  // places demandées (places live par défaut, jamais la GSE cachée).
   const rows = await prisma.chartSeries.findMany({
-    where: { kind: "COMPANY", rangeKey: "MAX", symbol: { in: tickers } },
+    where: { kind: "COMPANY", rangeKey: "MAX", exchange: { in: [...exchanges] }, symbol: { in: tickers } },
     select: { symbol: true, points: true, meta: true },
   });
   let actions = new Map<string, AdjustmentAction[]>();
@@ -65,7 +69,7 @@ async function loadCloses(tickers: string[]): Promise<Record<string, CloseInput[
   if (missing.length === 0) return out;
 
   const companies = await prisma.company.findMany({
-    where: { ticker: { in: missing }, isActive: true },
+    where: { ticker: { in: missing }, isActive: true, exchange: { in: [...exchanges] } },
     select: { id: true, ticker: true },
   });
   if (companies.length === 0) return out;
@@ -105,11 +109,14 @@ async function loadCloses(tickers: string[]): Promise<Record<string, CloseInput[
  * Plans techniques pour le dimensionnement de position.
  * `source` est toujours `"technical"`. Tableau vide si aucune série n'est lisible.
  */
-export async function loadTechnicalSetups(tickers: readonly string[]): Promise<TechnicalSetup[]> {
+export async function loadTechnicalSetups(
+  tickers: readonly string[],
+  exchanges: readonly ExchangeCode[] = LIVE_MARKET_CODES
+): Promise<TechnicalSetup[]> {
   const unique = [...new Set(tickers.map((ticker) => ticker.trim().toUpperCase()).filter(Boolean))];
-  if (unique.length === 0) return [];
+  if (unique.length === 0 || exchanges.length === 0) return [];
   try {
-    const series = await loadCloses(unique);
+    const series = await loadCloses(unique, exchanges);
     return setupsFromCloses(series);
   } catch (err) {
     if (!isMissingDatabaseObject(err)) {

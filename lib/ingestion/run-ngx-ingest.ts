@@ -21,6 +21,7 @@ import { NGX_SESSION_WINDOW_DAYS, sessionCompleteIn } from "./ngx/session-comple
 import { applyNgxTickerAliases } from "./ngx/ticker-aliases";
 import { chooseCompanyName, colorForTicker, sectorSlug } from "./ngx/names";
 import type { RawIndexQuote, RawPriceQuote } from "./types";
+import { isPrimaryMarket } from "@/lib/markets/registry";
 
 export interface NgxIngestOptions {
   budgetMs?: number;
@@ -85,15 +86,25 @@ export async function upsertNgxListings(
   let upserted = 0;
   const sectorCache = new Map<string, string>();
   // Une requête pour tous les tickers au lieu d'un findUnique par titre.
+  // Clé (place, ticker) depuis la 0.2 : seules les lignes NGX sont mises à jour.
+  // Un homonyme BRVM reste signalé comme collision et ignoré (règle historique) ;
+  // un homonyme GSE (ETI, TOTAL) est une autre société et ne bloque rien.
   const existingRows = await db.company.findMany({
-    where: { ticker: { in: [...new Set(quotes.map((quote) => quote.symbol.toUpperCase()))] } },
+    where: {
+      ticker: { in: [...new Set(quotes.map((quote) => quote.symbol.toUpperCase()))] },
+      exchange: { in: ["NGX", "BRVM"] },
+    },
   });
-  const existingByTicker = new Map(existingRows.map((row) => [row.ticker, row]));
+  // Requête bornée à NGX + BRVM : « non primaire » = NGX, « primaire » = BRVM.
+  const existingByTicker = new Map(
+    existingRows.filter((row) => !isPrimaryMarket(row.exchange)).map((row) => [row.ticker, row])
+  );
+  const brvmTickers = new Set(existingRows.filter((row) => isPrimaryMarket(row.exchange)).map((row) => row.ticker));
 
   for (const quote of quotes) {
     const ticker = quote.symbol.toUpperCase();
     const existing = existingByTicker.get(ticker);
-    if (existing && existing.exchange !== "NGX") {
+    if (!existing && brvmTickers.has(ticker)) {
       collisions.push(ticker);
       continue;
     }
