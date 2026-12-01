@@ -3,6 +3,8 @@
 // « même texte » pour les événements créés avant la clé ; l'affichage
 // regroupe aussi les doublons déjà en base.
 
+import { usesBareSymbolKeys } from "@/lib/markets/registry";
+
 /** Fenêtre du repli « texte identique » (jours). */
 export const SAME_TEXT_WINDOW_DAYS = 14;
 
@@ -16,6 +18,15 @@ export function sessionDateOf(date: Date): string {
 
 function norm(value: string | number): string {
   return String(value).trim().replace(/\s+/g, "_").toUpperCase();
+}
+
+/**
+ * Symbole d'une clé anti-doublon. BRVM et NGX gardent le ticker nu (clés déjà
+ * en base inchangées : aucune notification répétée au déploiement) ; une autre
+ * place est préfixée (« GSE_ETI ») pour ne pas bloquer l'homonyme NGX.
+ */
+export function dedupeSymbol(exchange: string | null | undefined, ticker: string): string {
+  return usesBareSymbolKeys(exchange) ? ticker : `${exchange}_${ticker}`;
 }
 
 /** Clé stable : ex. "PF_MOVE:SHEC:2026-11-13", "DAILY:rule123:2026-11-13". */

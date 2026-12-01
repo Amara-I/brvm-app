@@ -16,6 +16,7 @@ import type { AdjustmentAction } from "./types";
 const SOURCE_RANK: Record<string, number> = {
   BRVM_OFFICIEL: 0,
   NGX_OFFICIEL: 1,
+  GSE_OFFICIEL: 1,
   SIKAFINANCE: 2,
   OUESTBOURSE: 3,
   RICHBOURSE: 4,
@@ -32,9 +33,11 @@ export async function presentCompanyCloses(
   db: PrismaClient,
   companyId: string,
   ticker: string,
-  canonical: ChartClosePoint[]
+  canonical: ChartClosePoint[],
+  /** Place du titre : le catalogue BRVM ne s'applique pas à un homonyme d'une autre place. */
+  exchange?: string | null
 ): Promise<PresentedSeries> {
-  const actions = await actionsForTicker(ticker, companyId);
+  const actions = await actionsForTicker(ticker, companyId, exchange);
   const fingerprint = adjustmentFingerprint(actions);
   if (fingerprint === "none") {
     return { points: canonical, actions, fingerprint };

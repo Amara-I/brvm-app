@@ -136,7 +136,8 @@ async function main() {
 
     const skipNodata = DEFAULT_SIKA_NODATA_TICKERS.includes(co.ticker);
     const company = await prisma.company.upsert({
-      where: { ticker: co.ticker },
+      // Seed = sociétés BRVM. Clé (place, ticker) : le ticker seul n'est plus unique.
+      where: { uniq_company_exchange_ticker: { exchange: "BRVM", ticker: co.ticker } },
       update: {
         name: co.name,
         color: co.color,

@@ -1,5 +1,6 @@
 // Agrégat fiche société /actions/[ticker]
 
+import { companyUniqueWhere } from "@/lib/markets/company-lookup";
 import { prisma } from "@/lib/prisma";
 import { getCompaniesFullDataset, type CompanyFullDataset } from "@/lib/api/companies-full-dataset";
 import { calcMetrics, type CalcMetricsResult } from "@/lib/calc/calc-metrics";
@@ -530,8 +531,9 @@ export async function getCompanySheetPayload(ticker: string): Promise<CompanyShe
     profileMeta: unknown;
   } | null = null;
   try {
+    // Fiche BRVM : clé (place, ticker), le ticker seul n'est plus unique (0.2).
     dbCompany = await prisma.company.findUnique({
-      where: { ticker: t },
+      where: companyUniqueWhere("BRVM", t),
       select: { id: true, isin: true, description: true, listedSince: true, profileMeta: true },
     });
   } catch {

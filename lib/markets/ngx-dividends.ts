@@ -151,7 +151,7 @@ export async function loadNgxDividends(): Promise<NgxDividendsData> {
         prisma,
         companies.map((c) => c.id)
       ),
-      actionsByTicker().catch(() => new Map<string, AdjustmentAction[]>()),
+      actionsByTicker("NGX").catch(() => new Map<string, AdjustmentAction[]>()),
     ]);
     const input: NgxDividendDbRow[] = companies.flatMap((c) => {
       const last = latestPrices.get(c.id);

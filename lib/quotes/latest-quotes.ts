@@ -46,7 +46,7 @@ export function latestQuotesSql(market: QuoteMarket, tickers: readonly string[] 
 async function loadLatestQuotesUncached(market: QuoteMarket, tickers: string[] | null): Promise<LatestQuotesPayload> {
   const [rows, actions] = await Promise.all([
     prisma.$queryRaw<LatestQuoteRow[]>(latestQuotesSql(market, tickers)),
-    actionsByTicker().catch(() => new Map()),
+    actionsByTicker(market).catch(() => new Map()),
   ]);
   return {
     market,

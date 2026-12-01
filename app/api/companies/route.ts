@@ -64,7 +64,7 @@ export async function GET(request: NextRequest) {
   if (!parsed.success) return apiValidationError(parsed.error);
   const { page, pageSize, sector, country, sortBy, sortDir, exchange } = parsed.data;
 
-  const actionsBySymbol = await actionsByTicker().catch(() => new Map<string, AdjustmentAction[]>());
+  const actionsBySymbol = await actionsByTicker(exchange).catch(() => new Map<string, AdjustmentAction[]>());
 
   const where: Prisma.CompanyWhereInput = {
     isActive: true,

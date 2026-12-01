@@ -13,6 +13,8 @@ export type CorporateActionKind = "SPLIT" | "REVERSE_SPLIT" | "BONUS";
 export interface AdjustmentAction {
   ticker: string;
   companyId?: string;
+  /** Place du titre (catalogue intégré = BRVM). Absent = BRVM (historique). */
+  exchange?: string;
   kind: CorporateActionKind;
   effectiveDate: string;
   factor: number;

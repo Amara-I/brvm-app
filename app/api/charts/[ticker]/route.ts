@@ -102,6 +102,7 @@ export async function GET(request: NextRequest, { params }: { params: { ticker: 
     loadCompanyChartSeries({
       companyId: company.id,
       ticker,
+      exchange: company.exchange,
       rangeParam: windowQuery.range,
     }),
     prisma.financialRatio.findFirst({

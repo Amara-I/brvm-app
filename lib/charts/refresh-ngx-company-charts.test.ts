@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PrismaClient } from "@prisma/client";
 
 vi.mock("../corporate-actions/load", () => ({ actionsByTicker: async () => new Map() }));
+// Écritures `chart_series` : `create` / `update` par id (plus d'upsert ON CONFLICT, cf. migration 0.2).
 vi.mock("../corporate-actions/present-series", () => ({
   presentCompanyCloses: async (_db: unknown, _id: string, _t: string, points: unknown[]) => ({
     points,
@@ -30,17 +31,18 @@ function fakeDb(opts: { cachePoints: number; days: number }) {
     marketIndex: { findMany: async () => [] },
     chartSeries: {
       findMany: async () =>
-        ["AAA", "BBB"].map((symbol) => ({ symbol, lastDate: last, meta: null, pointCount: opts.cachePoints })),
-      upsert: async (args: { where: { uniq_chart_series_kind_symbol_range: { symbol: string; rangeKey: string } } }) => {
-        const k = args.where.uniq_chart_series_kind_symbol_range;
-        upserts.push(`${k.symbol}:${k.rangeKey}`);
+        ["AAA", "BBB"].map((symbol) => ({ symbol, exchange: "NGX", lastDate: last, meta: null, pointCount: opts.cachePoints })),
+      create: async (args: { data: { symbol: string; rangeKey: string; exchange: string } }) => {
+        upserts.push(`${args.data.symbol}:${args.data.rangeKey}`);
+        expect(args.data.exchange).toBe("NGX");
         return {};
       },
+      update: async () => ({}),
     },
     priceHistory: { findMany: async () => rows },
     $queryRaw: async () => [
-      { symbol: "AAA", last_date: last, days: opts.days },
-      { symbol: "BBB", last_date: last, days: opts.days },
+      { id: "c1", last_date: last, days: opts.days },
+      { id: "c2", last_date: last, days: opts.days },
     ],
   };
   return { db: db as unknown as PrismaClient, upserts };
@@ -99,8 +101,8 @@ describe("refreshChartSeries : caches les plus anciens d'abord", () => {
     const { db } = fakeDb({ cachePoints: 1, days: 400 });
     const base = db as unknown as { chartSeries: { findMany: () => Promise<unknown[]> } };
     base.chartSeries.findMany = async () => [
-      { symbol: "AAA", lastDate: new Date("2026-11-26T00:00:00.000Z"), meta: null, pointCount: 1 },
-      { symbol: "BBB", lastDate: new Date("2026-11-19T00:00:00.000Z"), meta: null, pointCount: 1 },
+      { symbol: "AAA", exchange: "NGX", lastDate: new Date("2026-11-26T00:00:00.000Z"), meta: null, pointCount: 1 },
+      { symbol: "BBB", exchange: "NGX", lastDate: new Date("2026-11-19T00:00:00.000Z"), meta: null, pointCount: 1 },
     ];
     const tight = await refreshChartSeries({ exchange: "NGX", kinds: ["COMPANY"], timeBudgetMs: 1_000, ...quiet }, db);
     expect(tight.incomplete).toBe(true);

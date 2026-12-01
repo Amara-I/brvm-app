@@ -1,6 +1,6 @@
 // GET/POST /api/alert-rules — règles (variation jour / horizon / signal / indice).
 
-import { onLiveExchanges } from "@/lib/markets/listing-scope";
+import { LIVE_FIRST_ORDER, liveTickerWhere, parseOptionalLiveExchange } from "@/lib/markets/company-lookup";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { AlertRuleKind } from "@prisma/client";
@@ -65,7 +65,11 @@ export async function POST(request: NextRequest) {
   const userId = await getCurrentUserId();
   if (!userId) return apiError("Authentification requise", 401);
 
-  const parsed = createSchema.safeParse(await request.json().catch(() => null));
+  const body = await request.json().catch(() => null);
+  const parsed = createSchema.safeParse(body);
+  // Place optionnelle (hors schéma discriminé) : clé (place, ticker), places live seulement.
+  const requestedExchange = parseOptionalLiveExchange((body as { exchange?: unknown } | null)?.exchange);
+  if (requestedExchange === "invalid") return apiError("Place inconnue", 400);
   if (!parsed.success) return apiValidationError(parsed.error);
 
   const data = parsed.data;
@@ -95,7 +99,8 @@ export async function POST(request: NextRequest) {
 
     const ticker = data.ticker.toUpperCase();
     const company = await prisma.company.findFirst({
-      where: { ticker, exchange: onLiveExchanges() },
+      where: liveTickerWhere(ticker, requestedExchange),
+      orderBy: LIVE_FIRST_ORDER,
       select: { id: true, ticker: true, exchange: true },
     });
     if (!company) return apiError(`Ticker inconnu : ${ticker}`, 404);

@@ -1,5 +1,6 @@
 // Charge la série graphe : cache `chart_series` d'abord, sinon agrégation live.
 
+import type { ExchangeCode } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isMissingDatabaseObject } from "@/lib/db/is-database-unavailable";
 import type { ChartClosePoint } from "./indicators";
@@ -173,15 +174,18 @@ function overlayFreshClose(
 export async function loadCompanyChartSeries(opts: {
   companyId: string;
   ticker: string;
+  /** Place du titre (clé du cache `chart_series` avec le ticker). Défaut BRVM. */
+  exchange?: ExchangeCode;
   rangeParam?: string | null;
 }): Promise<LoadedCompanyChartSeries> {
+  const exchange = opts.exchange ?? "BRVM";
   const parsed = parseChartRangeParam(opts.rangeParam ?? undefined) ?? DEFAULT_CHART_RANGE;
   const cacheRangeKey = cacheRangeKeyForQuery(parsed);
 
   const [cached, sessions, actions] = await Promise.all([
-    readCachedChartSeries(prisma, "COMPANY", opts.ticker, cacheRangeKey),
+    readCachedChartSeries(prisma, "COMPANY", opts.ticker, cacheRangeKey, exchange),
     readRecentSessions(opts.companyId),
-    actionsForTicker(opts.ticker),
+    actionsForTicker(opts.ticker, undefined, exchange),
   ]);
   const latest = latestShownClose(sessions);
   const sessionChange = sessions.length > 0 ? sessionDayChangePercent(sessions, actions) : null;
@@ -196,7 +200,7 @@ export async function loadCompanyChartSeries(opts: {
     const already = meta?.adjustmentFingerprint === fp;
     const presented = already
       ? { points, actions, fingerprint: fp }
-      : await presentCompanyCloses(prisma, opts.companyId, opts.ticker, points);
+      : await presentCompanyCloses(prisma, opts.companyId, opts.ticker, points, exchange);
     const rawLast = presented.points[presented.points.length - 1]?.time ?? null;
     const cacheWasBehind =
       fromCache &&
@@ -225,7 +229,7 @@ export async function loadCompanyChartSeries(opts: {
   }
 
   if (cacheRangeKey !== "MAX") {
-    const maxCached = await readCachedChartSeries(prisma, "COMPANY", opts.ticker, "MAX");
+    const maxCached = await readCachedChartSeries(prisma, "COMPANY", opts.ticker, "MAX", exchange);
     if (maxCached && maxCached.points.length > 0) {
       return asPresented(maxCached.points, maxCached.meta, true, "MAX");
     }

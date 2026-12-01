@@ -2,6 +2,7 @@
 // multipart/form-data : file=<fichier> ; query mode=merge|replace (défaut merge)
 
 import { onLiveExchanges } from "@/lib/markets/listing-scope";
+import { marketRank } from "@/lib/markets/company-lookup";
 import { NextRequest } from "next/server";
 import { HoldingSide } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -51,9 +52,15 @@ export async function POST(
   const tickers = parsed.rows.map((r) => r.ticker);
   const companies = await prisma.company.findMany({
     where: { ticker: { in: tickers }, isActive: true, exchange: onLiveExchanges() },
-    select: { id: true, ticker: true },
+    select: { id: true, ticker: true, exchange: true },
   });
-  const companyByTicker = new Map(companies.map((c) => [c.ticker, c]));
+  // Le fichier ne porte que des tickers : en cas d'homonyme entre places live,
+  // la place primaire gagne (ordre du registre), jamais un ordre arbitraire.
+  const companyByTicker = new Map<string, (typeof companies)[number]>();
+  for (const c of companies) {
+    const prev = companyByTicker.get(c.ticker);
+    if (!prev || marketRank(c.exchange) < marketRank(prev.exchange)) companyByTicker.set(c.ticker, c);
+  }
 
   const unknown: string[] = [];
   const applicable = parsed.rows.filter((r) => {

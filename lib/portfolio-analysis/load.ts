@@ -231,11 +231,12 @@ async function buildAnalyses(userIds: string[], market: MarketContext): Promise<
 
   const companyIds = [...new Set(portfolios.flatMap((portfolio) => portfolio.holdings.map((holding) => holding.companyId)))];
   const tickers = [...new Set(portfolios.flatMap((portfolio) => portfolio.holdings.map((holding) => holding.company.ticker)))];
+  const exchanges = [...new Set(portfolios.flatMap((portfolio) => portfolio.holdings.map((holding) => holding.company.exchange)))];
 
   const [prices, splitActions, setups, trades, users, profileRows] = await Promise.all([
     loadRecentPrices(companyIds),
     actionsByTicker().catch(() => new Map<string, AdjustmentAction[]>()),
-    loadTechnicalSetups(tickers),
+    loadTechnicalSetups(tickers, exchanges),
     portfolios.length === 0
       ? Promise.resolve([])
       : prisma.portfolioTrade.findMany({

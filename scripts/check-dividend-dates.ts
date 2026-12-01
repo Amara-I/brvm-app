@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma";
 async function main() {
   for (const ticker of ["SNTS", "NEIC", "SPHC", "TTLC"]) {
     const rows = await prisma.dividend.findMany({
-      where: { isCanonical: true, company: { ticker } },
+      where: { isCanonical: true, company: { ticker, exchange: "BRVM" } },
       orderBy: { year: "desc" },
       take: 3,
       select: {

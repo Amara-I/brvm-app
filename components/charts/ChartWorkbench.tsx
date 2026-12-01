@@ -77,6 +77,7 @@ import {
   windowChangePercent,
   yieldLabel,
 } from "./chart-locale";
+import { chartAnalysisTicker } from "@/lib/markets/company-lookup";
 import styles from "./ChartWorkbench.module.css";
 
 const VALID_RANGES = new Set<ChartRange>([
@@ -338,6 +339,8 @@ export default function ChartWorkbench({
   const isNgxIndex = isNgx && isIndex;
   /** Signaux d'achat/vente, scénarios et panneau d'analyse : actions BRVM uniquement sur /graphes. */
   const showSignals = mixedMarkets ? !isIndex && !isNgx : true;
+  /** Ticker des analyses sauvegardées : nu pour BRVM/NGX (inchangé), préfixé pour une autre place. */
+  const analysisTicker = chartAnalysisTicker(activeExchange, ticker);
   const chartKey = isIndex
     ? `${activeExchange}:index:${ticker}`
     : chartStorageKey(activeExchange, ticker);
@@ -746,7 +749,7 @@ export default function ChartWorkbench({
     let cancelled = false;
     async function loadLatestSaved() {
       try {
-        const res = await fetch(`/api/charts/analyses?ticker=${encodeURIComponent(ticker)}`, {
+        const res = await fetch(`/api/charts/analyses?ticker=${encodeURIComponent(analysisTicker)}`, {
           cache: "no-store",
         });
         const json = await res.json();
@@ -768,7 +771,7 @@ export default function ChartWorkbench({
     return () => {
       cancelled = true;
     };
-  }, [ticker, isAuthenticated, applySavedAnalysis, showSignals]);
+  }, [ticker, analysisTicker, isAuthenticated, applySavedAnalysis, showSignals]);
 
   function recordUndo(entry: UndoEntry) {
     undoStackRef.current.push(entry);
@@ -1179,7 +1182,7 @@ export default function ChartWorkbench({
           <div className={styles.headerActions}>
             {showSignals ? <ChartAnalysisControls
               isAuthenticated={isAuthenticated}
-              ticker={ticker}
+              ticker={analysisTicker}
               drawings={drawings}
               indicators={indicators}
               range={range}
@@ -1188,7 +1191,7 @@ export default function ChartWorkbench({
               onApply={applySavedAnalysis}
               onSaved={() => {
                 autoLoadedTickerRef.current = ticker;
-                void fetch(`/api/charts/analyses?ticker=${encodeURIComponent(ticker)}`, {
+                void fetch(`/api/charts/analyses?ticker=${encodeURIComponent(analysisTicker)}`, {
                   cache: "no-store",
                 })
                   .then((r) => r.json())

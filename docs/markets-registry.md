@@ -75,7 +75,7 @@ indices), accueil (`landing-markets`, `MarketOverviewCards`, `LandingPage`),
 
 ## Occurrences restantes
 
-Cliquet : `lib/markets/hardcoded-markets.test.ts` (plafond **50 lignes** dans
+Cliquet : `lib/markets/hardcoded-markets.test.ts` (plafond **49 lignes** depuis la 0.2, 50 après la 0.1 dans
 `app`, `components`, `lib`, contre 221 lignes dans 76 fichiers avant 0.1). Une PR
 qui en retire doit baisser le plafond. Pour lister :
 
@@ -118,7 +118,6 @@ ici aurait changé du rendu.
 
 - `lib/ingestion/additive/plan.ts:27,37`, `lib/ingestion/additive/run.ts:25,31,50,56,86` — sources additives (Sika vs NGX)
 - `lib/finance-agent/run.ts:34,46,47` — collecteurs de publications par place
-- `lib/ingestion/run-ngx-ingest.ts:96` — garde de collision NGX
 - `app/api/charts/[ticker]/route.ts:135` — densification live Sika (BRVM seulement)
 
 ### Scripts (hors cliquet)
@@ -136,3 +135,23 @@ affichée « bientôt » comme avant).
   workbench (BRVM 09:30–14:30, NGX 09:00–13:30 UTC), différents du registre
   (BRVM 09:00–15:30, NGX 08:30–13:30). Seules la devise et les décimales y
   viennent du registre. À aligner dans une PR dédiée.
+
+## Phase 0.2 : GSE en base, clé (place, ticker)
+
+- Enum `ExchangeCode` += `GSE`, `DataSource` += `GSE_OFFICIEL`, pays `GH`
+  (`country_gh`). La GSE reste `live: false` / `routable: false`.
+- `companies.ticker` n'est plus unique seul (ETI et TOTAL existent à la NGX et
+  à la GSE) : la clé est `uniq_company_exchange_ticker (exchange, ticker)`.
+  `chart_series` : `uniq_chart_series_exchange_kind_symbol_range`.
+- Types : `LiveMarketCode` (exposable) ⊂ `DbMarketCode` (= enum Prisma, contrôlé
+  dans les deux sens) ; `HiddenDbMarketCode` = places en base pas encore live.
+- Recherche par ticker : `lib/markets/company-lookup.ts` (`companyUniqueWhere`,
+  `liveTickerWhere` + `LIVE_FIRST_ORDER`, `parseOptionalLiveExchange`,
+  `chartSeriesUniqueWhere`). Les API watchlist, alertes, règles d'alerte et
+  portefeuille acceptent un champ `exchange` optionnel (places live) ; sans lui,
+  comportement historique (BRVM puis NGX).
+- Clés « symbole seul » héritées (analyses de graphes, anti-doublon des
+  notifications) : nues pour BRVM et NGX (`LEGACY_BARE_SYMBOL_MARKETS`), préfixées
+  pour toute autre place.
+- Migrations manuelles en deux temps (expand puis contract) : voir
+  `docs/gse-schema-0.2.md`.
