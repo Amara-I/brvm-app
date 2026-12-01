@@ -1,3 +1,4 @@
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import type { InvestorCriteria } from "./criteria";
 
 /** Plafonds indicatifs, en % du capital analysé. Jamais une interdiction. */
@@ -53,7 +54,7 @@ export function weightBuckets(input: {
     name: string;
     sector: string;
     country: string;
-    market: "BRVM" | "NGX";
+    market: LiveMarketCode;
     valueFcfa: number;
   }>;
   limits: ConcentrationLimits;

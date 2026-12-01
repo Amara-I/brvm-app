@@ -5,6 +5,7 @@
 // 17:00 UTC apporte les clôtures officielles) : 5 min. Reste de la semaine : 30 min.
 // Week-end : aucun sondage (le marché est fermé), seul le retour sur l'onglet relit.
 
+import { MARKET_REGISTRY, PRIMARY_MARKET_CODE, liveMarketsWith, parseLiveMarket } from "@/lib/markets/registry";
 import type { QuoteMarket } from "./types";
 
 export const OPEN_POLL_MS = 60_000;
@@ -13,10 +14,11 @@ export const OFF_HOURS_POLL_MS = 30 * 60_000;
 /** Écart minimal entre deux relectures déclenchées par le retour sur l'onglet. */
 export const FOCUS_MIN_GAP_MS = 30_000;
 
-const SESSIONS_UTC: Record<QuoteMarket, { open: number; close: number }> = {
-  BRVM: { open: 9 * 60, close: 15 * 60 + 30 },
-  NGX: { open: 8 * 60 + 30, close: 13 * 60 + 30 },
-};
+/** Séances lues dans le registre des places. */
+function sessionUtc(market: QuoteMarket): { open: number; close: number } {
+  const s = MARKET_REGISTRY[market].session;
+  return { open: s.openUtcMin, close: s.closeUtcMin };
+}
 /** Fin de la fenêtre « après clôture » (cron quotidien à 17:00 UTC + marge). */
 const AFTER_CLOSE_END_UTC = 18 * 60 + 30;
 
@@ -26,7 +28,7 @@ export function marketPhase(market: QuoteMarket, now: Date = new Date()): Market
   const day = now.getUTCDay();
   if (day === 0 || day === 6) return "weekend";
   const minutes = now.getUTCHours() * 60 + now.getUTCMinutes();
-  const s = SESSIONS_UTC[market];
+  const s = sessionUtc(market);
   if (minutes >= s.open && minutes < s.close) return "open";
   if (minutes >= s.close && minutes < AFTER_CLOSE_END_UTC) return "afterClose";
   return "offHours";
@@ -55,10 +57,11 @@ export function focusRefreshGapMs(market: QuoteMarket, now: Date = new Date()): 
 
 /** Places visées par l'ingestion intrajournalière (`market=BRVM|NGX|ALL`, défaut BRVM). */
 export function intradayMarkets(raw: string | null | undefined): QuoteMarket[] {
-  const v = String(raw ?? "BRVM").trim().toUpperCase();
-  if (v === "ALL") return ["BRVM", "NGX"];
-  if (v === "NGX") return ["NGX"];
-  return ["BRVM"];
+  const v = String(raw ?? PRIMARY_MARKET_CODE).trim().toUpperCase();
+  if (v === "ALL") return liveMarketsWith("intradayQuotes");
+  const market = parseLiveMarket(v);
+  if (market && MARKET_REGISTRY[market].features.intradayQuotes) return [market];
+  return [PRIMARY_MARKET_CODE];
 }
 
 /** Ingestion intrajournalière utile : en séance, ou dans l'heure qui suit la clôture. */
@@ -67,5 +70,5 @@ export function intradayWindowOpen(market: QuoteMarket, now: Date = new Date()):
   if (phase === "open") return true;
   if (phase !== "afterClose") return false;
   const minutes = now.getUTCHours() * 60 + now.getUTCMinutes();
-  return minutes < SESSIONS_UTC[market].close + 60;
+  return minutes < sessionUtc(market).close + 60;
 }

@@ -1,6 +1,7 @@
 // POST /api/portfolio/:portfolioId/holdings — Ajout / renforcement d'une position.
 // Chaque achat est aussi journalisé dans portfolio_trades (historique).
 
+import { onLiveExchanges } from "@/lib/markets/listing-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { HoldingSide } from "@prisma/client";
@@ -43,7 +44,7 @@ export async function POST(request: NextRequest, { params }: { params: { portfol
   if (!parsed.success) return apiValidationError(parsed.error);
   const { ticker, quantity, avgBuyPrice, buyDate, buyHorizon, notes } = parsed.data;
 
-  const company = await prisma.company.findFirst({ where: { ticker, exchange: { in: ["BRVM", "NGX"] } } });
+  const company = await prisma.company.findFirst({ where: { ticker, exchange: onLiveExchanges() } });
   if (!company) return apiNotFound(`Société "${ticker}"`);
 
   const existing = await prisma.portfolioHolding.findUnique({

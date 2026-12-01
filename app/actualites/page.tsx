@@ -1,3 +1,4 @@
+import { isLiveMarketCode, LIVE_MARKET_CODES, MARKET_REGISTRY } from "@/lib/markets/registry";
 import Link from "next/link";
 import { marketNewsWhere } from "@/lib/api/market-news-scope";
 import AppHeader from "@/components/AppHeader";
@@ -18,7 +19,7 @@ export function generateMetadata() {
 }
 
 export default async function ActualitesPage({ searchParams }: { searchParams?: { exchange?: string } }) {
-  const exchange = searchParams?.exchange === "BRVM" || searchParams?.exchange === "NGX" ? searchParams.exchange : undefined;
+  const exchange = isLiveMarketCode(searchParams?.exchange) ? searchParams?.exchange : undefined;
   const { t, format } = getI18n();
   const articles = await prisma.newsArticle
     .findMany({
@@ -40,8 +41,9 @@ export default async function ActualitesPage({ searchParams }: { searchParams?: 
 
         <nav aria-label="Filtrer les actualités par marché" style={{ display: "flex", flexWrap: "wrap", gap: 16, marginBottom: 20 }}>
           <Link href="/actualites" aria-current={!exchange ? "page" : undefined}>Tous les marchés</Link>
-          <Link href="/actualites?exchange=BRVM" aria-current={exchange === "BRVM" ? "page" : undefined}>BRVM</Link>
-          <Link href="/actualites?exchange=NGX" aria-current={exchange === "NGX" ? "page" : undefined}>NGX</Link>
+          {LIVE_MARKET_CODES.map((code) => (
+            <Link key={code} href={`/actualites?exchange=${code}`} aria-current={exchange === code ? "page" : undefined}>{MARKET_REGISTRY[code].label}</Link>
+          ))}
           <Link href="/rapports">Rapports d’entreprise</Link>
         </nav>
         {articles.length === 0 ? (

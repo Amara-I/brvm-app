@@ -2,6 +2,7 @@
 
 // Workbench graphique OuestBourse — /graphes.
 
+import { type LiveMarketCode, coerceLiveMarket } from "@/lib/markets/registry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -186,7 +187,7 @@ interface ChartApiPayload {
   };
   /** Indice (API /api/charts/indices) : plus haut / plus bas 52 semaines. */
   index?: {
-    exchange: "BRVM" | "NGX";
+    exchange: LiveMarketCode;
     high52: number | null;
     low52: number | null;
     storedHistoryPoints?: number | null;
@@ -293,7 +294,7 @@ export default function ChartWorkbench({
   initialTicker: string;
   /** /graphes mixte : type et place de l'instrument initial (URL partageable). */
   initialKind?: "company" | "index";
-  initialExchange?: "BRVM" | "NGX";
+  initialExchange?: LiveMarketCode;
   /** /graphes : un seul workbench pour BRVM + NGX, actions et indices. */
   mixedMarkets?: boolean;
   /** Sur fiche société : masque le lien « Ouvrir la fiche » (déjà sur place). */
@@ -318,7 +319,7 @@ export default function ChartWorkbench({
     universeItemKey({
       ticker: initialTicker,
       kind: initialKind,
-      exchange: initialExchange ?? (market === "NGX" ? "NGX" : "BRVM"),
+      exchange: initialExchange ?? coerceLiveMarket(market),
     })
   );
 
@@ -328,7 +329,7 @@ export default function ChartWorkbench({
     : universe.find((u) => u.ticker === ticker);
   const activeKind: "company" | "index" = activeItem?.kind ?? initialKind ?? "company";
   const activeExchange: ChartMarket = mixedMarkets
-    ? (activeItem?.exchange === "NGX" ? "NGX" : "BRVM")
+    ? coerceLiveMarket(activeItem?.exchange)
     : market;
   const marketCfg = chartMarketConfig(activeExchange);
   const isNgx = activeExchange === "NGX";
@@ -422,7 +423,7 @@ export default function ChartWorkbench({
       universeItemKey({
         ticker: initialTicker,
         kind: initialKind,
-        exchange: initialExchange ?? (market === "NGX" ? "NGX" : "BRVM"),
+        exchange: initialExchange ?? coerceLiveMarket(market),
       })
     );
   }, [initialTicker, initialKind, initialExchange, market]);
@@ -1653,7 +1654,7 @@ function WatchlistItem({
   item: ChartUniverseItem;
   active: boolean;
   showBadges?: boolean;
-  market?: "BRVM" | "NGX";
+  market?: LiveMarketCode;
   onSelect: () => void;
 }) {
   const { t } = useI18n();
@@ -1670,7 +1671,7 @@ function WatchlistItem({
           {isIndex ? (
             <IndexMark exchange={exchange} size={20} />
           ) : (
-            <CompanyMark ticker={item.ticker} name={item.name} size={20} market={exchange === "NGX" ? "NGX" : "BRVM"} />
+            <CompanyMark ticker={item.ticker} name={item.name} size={20} market={coerceLiveMarket(exchange)} />
           )}
           {item.countryFlag ? <span aria-hidden="true">{item.countryFlag}</span> : null}
           {displayChartSymbol(item.ticker, isIndex)}

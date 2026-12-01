@@ -1,5 +1,6 @@
 // Branchement des outils de BourseBot sur les chargeurs existants du site.
 // Imports dynamiques : la route ne charge que ce dont l'outil appelé a besoin.
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import type { Viewer } from "@/lib/entitlements/viewer";
 import type { Locale } from "@/lib/i18n/config";
 import type { SiteSearchDocument } from "@/lib/search/types";
@@ -120,8 +121,14 @@ async function ngxUniverse(): Promise<ScreenUniverse> {
   return { exchange: "NGX", rows, asOf: overview?.sessionDate ?? screener.asOf ?? null };
 }
 
+/** Un chargeur par place live : ajouter une place au registre impose d'en fournir un. */
+const UNIVERSE_LOADERS: Record<LiveMarketCode, () => Promise<ScreenUniverse>> = {
+  BRVM: brvmUniverse,
+  NGX: ngxUniverse,
+};
+
 async function screenUniverse(exchange: Exchange): Promise<ScreenUniverse> {
-  return exchange === "NGX" ? ngxUniverse() : brvmUniverse();
+  return UNIVERSE_LOADERS[exchange]();
 }
 
 async function loadValuation(ticker: string, exchange: Exchange): Promise<ValuationSource | null> {
@@ -170,7 +177,7 @@ async function loadValuation(ticker: string, exchange: Exchange): Promise<Valuat
   return { ticker: payload.company.ticker, name: payload.company.name, exchange: "BRVM", price: close, sessionDate, analysis };
 }
 
-async function marketOverview(exchange: "BRVM" | "NGX"): Promise<MarketOverviewRaw> {
+async function marketOverview(exchange: LiveMarketCode): Promise<MarketOverviewRaw> {
   const [{ loadRecentIndexLevels }, { prisma }] = await Promise.all([
     import("@/lib/api/market-summary-snapshot"),
     import("@/lib/prisma"),
@@ -204,7 +211,7 @@ async function marketOverview(exchange: "BRVM" | "NGX"): Promise<MarketOverviewR
   };
 }
 
-async function latestNews(opts: { ticker?: string; exchange?: "BRVM" | "NGX"; limit: number }): Promise<NewsRow[]> {
+async function latestNews(opts: { ticker?: string; exchange?: LiveMarketCode; limit: number }): Promise<NewsRow[]> {
   const [{ prisma }, { marketNewsWhere }] = await Promise.all([
     import("@/lib/prisma"),
     import("@/lib/api/market-news-scope"),
@@ -224,7 +231,7 @@ async function latestNews(opts: { ticker?: string; exchange?: "BRVM" | "NGX"; li
   }));
 }
 
-async function dividendEvents(exchange: "BRVM" | "NGX", viewer: Viewer): Promise<DividendEventRow[]> {
+async function dividendEvents(exchange: LiveMarketCode, viewer: Viewer): Promise<DividendEventRow[]> {
   const { presentDividendCalendar, presentNgxDividends } = await import("@/lib/entitlements/present");
   if (exchange === "NGX") {
     const { loadNgxDividends } = await import("@/lib/markets/ngx-dividends");

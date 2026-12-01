@@ -1,6 +1,7 @@
 // POST /api/portfolio/:portfolioId/import — importe des positions depuis un .xlsx
 // multipart/form-data : file=<fichier> ; query mode=merge|replace (défaut merge)
 
+import { onLiveExchanges } from "@/lib/markets/listing-scope";
 import { NextRequest } from "next/server";
 import { HoldingSide } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -49,7 +50,7 @@ export async function POST(
 
   const tickers = parsed.rows.map((r) => r.ticker);
   const companies = await prisma.company.findMany({
-    where: { ticker: { in: tickers }, isActive: true, exchange: { in: ["BRVM", "NGX"] } },
+    where: { ticker: { in: tickers }, isActive: true, exchange: onLiveExchanges() },
     select: { id: true, ticker: true },
   });
   const companyByTicker = new Map(companies.map((c) => [c.ticker, c]));

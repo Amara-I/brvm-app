@@ -18,6 +18,7 @@
 // JSX d'origine pour ces 20 sociétés.
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { onLiveExchanges } from "@/lib/markets/listing-scope";
 import { NextRequest, NextResponse } from "next/server";
 import { getViewer } from "@/lib/entitlements";
 import { getMarketSparkSeriesByTicker } from "@/lib/api/market-spark-series";
@@ -43,7 +44,7 @@ export async function GET(request: NextRequest) {
 
   const where: Prisma.CompanyWhereInput = {
     isActive: true,
-    exchange: { in: ["BRVM", "NGX"] },
+    exchange: onLiveExchanges(),
     ...(sector ? { sector: { slug: sector } } : {}),
     ...(country ? { country: { code: country } } : {}),
   };

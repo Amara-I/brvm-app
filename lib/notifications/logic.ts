@@ -1,3 +1,4 @@
+import { type LiveMarketCode, coerceLiveMarket, isPrimaryMarket, marketRoutes } from "@/lib/markets/registry";
 import {
   BRVM_DAILY_COLLAR_MAX_PCT,
   BRVM_DAILY_COLLAR_PCT,
@@ -105,10 +106,10 @@ export function alreadyFiredToday(lastFireKey: string | null | undefined, key: s
 }
 
 /** Place d'un titre pour les alertes. Défaut BRVM : le comportement historique ne change pas. */
-export type AlertExchange = "BRVM" | "NGX";
+export type AlertExchange = LiveMarketCode;
 
 export function alertExchangeOf(raw: string | null | undefined): AlertExchange {
-  return raw === "NGX" ? "NGX" : "BRVM";
+  return coerceLiveMarket(raw);
 }
 
 export function deepLinkFor(input: {
@@ -118,18 +119,20 @@ export function deepLinkFor(input: {
   preferChart?: boolean;
   exchange?: AlertExchange | null;
 }): string {
-  if (input.exchange === "NGX" && input.ticker && input.type !== "PORTEFEUILLE" && input.type !== "INDICES") {
-    // Fiche NGX : le graphe est intégré à la fiche (ancre #ngx-chart).
-    const base = `/marches/ngx/actions/${encodeURIComponent(input.ticker)}`;
-    return input.preferChart ? `${base}#ngx-chart` : base;
+  // Places secondaires (NGX…) : routes lues dans le registre des places.
+  const secondary = input.exchange && !isPrimaryMarket(input.exchange) ? marketRoutes(input.exchange) : null;
+  if (secondary && input.ticker && input.type !== "PORTEFEUILLE" && input.type !== "INDICES") {
+    // Fiche de la place : le graphe est intégré à la fiche (ancre #{slug}-chart).
+    const base = `${secondary.sheetPrefix}/${encodeURIComponent(input.ticker)}`;
+    return input.preferChart ? `${base}#${secondary.slug}-chart` : base;
   }
-  if (input.exchange === "NGX" && input.type === "INDICES") {
-    // Indices NGX : pages sous /marches/ngx/indices (la page /indices liste la BRVM).
-    if (input.indexCode) return `/marches/ngx/indices/${encodeURIComponent(input.indexCode)}`;
-    return "/marches/ngx/indices";
+  if (secondary && input.type === "INDICES") {
+    // Indices de la place : pages sous /marches/{slug}/indices (la page /indices liste la BRVM).
+    if (input.indexCode) return `${secondary.indices}/${encodeURIComponent(input.indexCode)}`;
+    return secondary.indices;
   }
-  if (input.exchange === "NGX" && input.type === "SIGNAUX") return "/marches/ngx/screener";
-  if (input.exchange === "NGX" && input.type === "PRIX") return "/marches/ngx";
+  if (secondary && input.type === "SIGNAUX") return secondary.screener;
+  if (secondary && input.type === "PRIX") return secondary.overview;
   if (input.type === "PORTEFEUILLE") return "/portefeuille";
   if (input.type === "INDICES") {
     if (input.indexCode) return `/indices/${encodeURIComponent(input.indexCode)}`;

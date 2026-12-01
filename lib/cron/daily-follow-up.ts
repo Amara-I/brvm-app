@@ -20,6 +20,7 @@
 // insertions seules). Il grossit tant que le temps de l'étape le permet,
 // au lieu des petits `limit` répétés toute la journée.
 
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import { additiveApplyAllowed } from "@/lib/ingestion/additive/gates";
 import { DEFAULT_VERCEL_INGEST_BUDGET_MS, createTimeBudget } from "@/lib/ingestion/time-budget";
 
@@ -54,7 +55,7 @@ export function scheduledFollowUpReserveMs(env: Record<string, string | undefine
   const financeMs = env.FINANCE_AGENT_ENABLED === "true" ? FINANCE_AGENT_DAILY_CAP_MS : 0;
   if (env.INGESTION_ADDITIVE_ENABLED !== "true") return financeMs;
   const jobs = DAILY_ENRICH_JOBS.filter((job) => {
-    const flag = job.exchange === "BRVM" ? "INGESTION_ADDITIVE_BRVM" : "INGESTION_ADDITIVE_NGX";
+    const flag = `INGESTION_ADDITIVE_${job.exchange}`;
     return env[flag] !== "false";
   });
   return financeMs + MIN_ENRICH_STEP_MS * jobs.length;
@@ -75,7 +76,7 @@ export interface DailyFollowUpSummary {
 }
 
 export interface DailyEnrichCall {
-  exchange: "BRVM" | "NGX";
+  exchange: LiveMarketCode;
   kind: "history" | "publications";
   apply: "1";
   limit: number;

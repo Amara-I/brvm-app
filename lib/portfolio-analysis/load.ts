@@ -1,3 +1,5 @@
+import { portfolioCurrencyOf } from "@/lib/portfolio/currency";
+import { type LiveMarketCode, PRIMARY_MARKET_CODE, coerceLiveMarket, liveMarketForCurrency } from "@/lib/markets/registry";
 import { Prisma } from "@prisma/client";
 import type { PriceBar } from "@/lib/analysis/technical-plan";
 import { loadTechnicalSetups } from "@/lib/analysis/load-technical-setups";
@@ -61,7 +63,7 @@ export async function loadMarketContext(now = new Date()): Promise<MarketContext
     loadBreadth().catch((err: unknown) => {
       if (isDatabaseUnavailable(err)) throw err;
       console.error("[portfolio-analysis] largeur de marché indisponible", err);
-      return [] as Array<{ exchange: "BRVM" | "NGX"; change: number | null }>;
+      return [] as Array<{ exchange: LiveMarketCode; change: number | null }>;
     }),
     latestEurNgnRate(prisma).catch((err: unknown) => {
       if (isDatabaseUnavailable(err)) throw err;
@@ -71,11 +73,11 @@ export async function loadMarketContext(now = new Date()): Promise<MarketContext
   ]);
 
   const series: MarketContext["series"] = { BRVM: [], NGX: [] };
-  const grouped = new Map<string, IndexSeries & { exchange: "BRVM" | "NGX" }>();
+  const grouped = new Map<string, IndexSeries & { exchange: LiveMarketCode }>();
   for (const row of indexRows) {
     const day = asDay(row.date);
     if (day > today) continue;
-    const exchange = row.marketIndex.exchange === "NGX" ? "NGX" : "BRVM";
+    const exchange = coerceLiveMarket(row.marketIndex.exchange);
     const key = `${exchange}:${row.marketIndex.code}`;
     const bucket = grouped.get(key) ?? {
       code: row.marketIndex.code,
@@ -112,7 +114,7 @@ export async function loadMarketContext(now = new Date()): Promise<MarketContext
   };
 }
 
-async function loadBreadth(): Promise<Array<{ exchange: "BRVM" | "NGX"; change: number | null }>> {
+async function loadBreadth(): Promise<Array<{ exchange: LiveMarketCode; change: number | null }>> {
   const rows = await prisma.$queryRaw<Array<{ exchange: string; change_percent: unknown }>>`
     SELECT c.exchange, ph.change_percent
     FROM companies c
@@ -126,7 +128,7 @@ async function loadBreadth(): Promise<Array<{ exchange: "BRVM" | "NGX"; change: 
     WHERE c.is_active = true AND c.exchange IN ('BRVM', 'NGX')
   `;
   return rows.map((row) => ({
-    exchange: row.exchange === "NGX" ? "NGX" : "BRVM",
+    exchange: coerceLiveMarket(row.exchange),
     change: asNumber(row.change_percent),
   }));
 }
@@ -303,7 +305,7 @@ async function buildAnalyses(userIds: string[], market: MarketContext): Promise<
           tradesByHolding.get(`${portfolio.id}:${holding.companyId}`) ?? [],
           actions
         );
-        const market = holding.company.exchange === "NGX" || holding.company.currency === "NGN" ? "NGX" : "BRVM";
+        const market = liveMarketForCurrency(portfolioCurrencyOf(holding.company)) ?? PRIMARY_MARKET_CODE;
         const currency = holding.company.currency === "NGN" ? "NGN" : "XOF";
         return {
           ticker,

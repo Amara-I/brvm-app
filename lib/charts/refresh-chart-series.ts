@@ -1,6 +1,7 @@
 // Rebuild des séries précalculées (`chart_series`) après upserts de cours.
 // Lecture graphes / sparklines : 1 ligne JSON au lieu de scanner price_history.
 
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import { Prisma } from "@prisma/client";
 import type { PrismaClient } from "@prisma/client";
 import { prisma } from "../prisma";
@@ -26,7 +27,7 @@ export interface RefreshChartSeriesOptions {
   symbols?: string[];
   kinds?: ChartSeriesKindCode[];
   /** Sans symboles explicites, seules les séries de cette place sont reconstruites (défaut BRVM). */
-  exchange?: "BRVM" | "NGX";
+  exchange?: LiveMarketCode;
   timeBudgetMs?: number;
   /** Ne traite que les symboles strictement après celui-ci (reprise). */
   after?: string;
@@ -127,7 +128,7 @@ async function upsertRangeRows(opts: {
   kind: ChartSeriesKindCode;
   symbol: string;
   companyId: string | null;
-  exchange?: "BRVM" | "NGX";
+  exchange?: LiveMarketCode;
   full: ChartClosePoint[];
   sources: string[];
   adjustmentFingerprint?: string;

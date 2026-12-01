@@ -1,5 +1,6 @@
 "use client";
 
+import type { ListingCurrency } from "@/lib/markets/listing-scope";
 import { overlayLatestClose } from "@/lib/charts/overlay-latest-close";
 import type { LatestQuote } from "@/lib/quotes/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -126,7 +127,7 @@ type Props = {
   /** Quels champs masquer (défaut = config historique, PRU/Marché visibles). */
   masks?: DiscreteMaskConfig;
   /** Devise des lignes affichées (défaut FCFA ; « NGN » pour la section NGX en ₦). */
-  currency?: "XOF" | "NGN";
+  currency?: ListingCurrency;
 };
 
 export default function PortfolioHoldingsTable({

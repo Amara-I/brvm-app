@@ -1,3 +1,4 @@
+import type { LiveMarketCode } from "@/lib/markets/registry";
 /**
  * Situation de marché à partir de séries fournies.
  * Aucun chiffre n'est inventé : série absente → null / INCONNU / N/D.
@@ -258,13 +259,13 @@ export function applyMacro(regime: MarketRegime, policyRate: number | null, infl
   return { regime, note: "real_rate_mixed" };
 }
 
-const HEADLINE: Record<"BRVM" | "NGX", string> = {
+const HEADLINE: Record<LiveMarketCode, string> = {
   BRVM: "BRVM_COMPOSITE",
   NGX: "NGX_ASI",
 };
 
 export function assessMarket(input: {
-  market: "BRVM" | "NGX";
+  market: LiveMarketCode;
   series: readonly IndexSeries[];
   breadthChanges: readonly (number | null)[];
   policyRate: number | null;

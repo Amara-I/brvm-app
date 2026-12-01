@@ -1,6 +1,7 @@
 // Indices de marché : lecture des tables `market_indices` / `market_index_values`.
 // Pas d'invention de niveaux — une donnée absente reste null / liste vide.
 
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { isDatabaseUnavailable } from "@/lib/db/is-database-unavailable";
@@ -28,7 +29,7 @@ export type {
 } from "@/lib/markets/index-view";
 export { groupIndicesByFamily } from "@/lib/markets/index-view";
 
-async function loadIndexListFromDb(exchange: "BRVM" | "NGX" = "BRVM"): Promise<MarketIndexListItem[]> {
+async function loadIndexListFromDb(exchange: LiveMarketCode = "BRVM"): Promise<MarketIndexListItem[]> {
   const [indexRows, counts] = await Promise.all([
     prisma.marketIndex.findMany({ where: { exchange } }),
     prisma.marketIndexValue.groupBy({
@@ -65,7 +66,7 @@ async function loadIndexListFromDb(exchange: "BRVM" | "NGX" = "BRVM"): Promise<M
 
 async function loadIndexDetailFromDb(
   code: string,
-  exchange: "BRVM" | "NGX" = "BRVM"
+  exchange: LiveMarketCode = "BRVM"
 ): Promise<MarketIndexDetail | null> {
   // Série composée d'UN indice (quotidien 800 j, puis hebdo / mensuel), en cache 1 h :
   // l'ancienne lecture de `chart_series` MAX renvoyait tout l'historique à chaque visite.
@@ -123,7 +124,7 @@ export async function detailFromBundle(bundle: IndexSheetBundle): Promise<Market
   return { ...list, stats, series, composition };
 }
 
-export const getMarketIndexList = cache(async (exchange: "BRVM" | "NGX" = "BRVM"): Promise<MarketIndexListItem[]> => {
+export const getMarketIndexList = cache(async (exchange: LiveMarketCode = "BRVM"): Promise<MarketIndexListItem[]> => {
   try {
     return await loadIndexListFromDb(exchange);
   } catch (err) {
@@ -135,7 +136,7 @@ export const getMarketIndexList = cache(async (exchange: "BRVM" | "NGX" = "BRVM"
 
 export const getMarketIndexDetail = cache(async (
   code: string,
-  exchange: "BRVM" | "NGX" = "BRVM"
+  exchange: LiveMarketCode = "BRVM"
 ): Promise<MarketIndexDetail | null> => {
   try {
     return await loadIndexDetailFromDb(code, exchange);

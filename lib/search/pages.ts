@@ -1,3 +1,4 @@
+import { isPrimaryMarket } from "@/lib/markets/registry";
 import { AFRICAN_EXCHANGES } from "@/lib/markets/african-exchanges";
 import { marketHomeHref, marketIndicesListHref, normalizeExchange } from "@/lib/search/routes";
 import type { SiteSearchDocument } from "@/lib/search/types";
@@ -244,7 +245,7 @@ const GLOBAL_PAGES: SiteSearchDocument[] = [
 
 function pagesForExchange(exchange: string): SiteSearchDocument[] {
   const code = normalizeExchange(exchange);
-  if (code === "BRVM") return BRVM_PAGES;
+  if (isPrimaryMarket(code)) return BRVM_PAGES;
   const lower = code.toLowerCase();
   const home = marketHomeHref(code);
   const indices = marketIndicesListHref(code);

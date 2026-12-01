@@ -1,8 +1,10 @@
+import { type LiveMarketCode, MARKET_REGISTRY } from "@/lib/markets/registry";
 import robotsParser from "robots-parser";
-const HOSTS: Record<"BRVM" | "NGX", string[]> = { BRVM: ["www.brvm.org", "brvm.org"], NGX: ["doclib.ngxgroup.com", "www.mtn.ng"] };
-export function trustedDocumentUrl(raw: string, exchange: "BRVM" | "NGX"): boolean {
+/** Hôtes fiables par place : registre des places (`dataSources.documentHosts`). */
+const hostsOf = (exchange: LiveMarketCode): readonly string[] => MARKET_REGISTRY[exchange].dataSources.documentHosts;
+export function trustedDocumentUrl(raw: string, exchange: LiveMarketCode): boolean {
   try { const u = new URL(raw); return u.protocol === "https:" && (!u.port || u.port === "443") && !u.username && !u.password &&
-    HOSTS[exchange].includes(u.hostname) && /\.pdf$/i.test(u.pathname) && !u.search; } catch { return false; }
+    hostsOf(exchange).includes(u.hostname) && /\.pdf$/i.test(u.pathname) && !u.search; } catch { return false; }
 }
 const UA = "OuestBourseFinancialResearch/1.0";
 async function boundedBody(response: Response, limit: number): Promise<Uint8Array> {
@@ -13,7 +15,7 @@ async function boundedBody(response: Response, limit: number): Promise<Uint8Arra
   finally { await reader.cancel().catch(() => undefined); }
   const bytes = new Uint8Array(size); let offset = 0; for (const c of chunks) { bytes.set(c, offset); offset += c.length; } return bytes;
 }
-export async function financialPages(url: string, exchange: "BRVM" | "NGX") {
+export async function financialPages(url: string, exchange: LiveMarketCode) {
   if (!trustedDocumentUrl(url, exchange)) throw new Error("Source hors périmètre");
   const signal = AbortSignal.timeout(25000);
   const origin = new URL(url).origin;
@@ -24,7 +26,7 @@ export async function financialPages(url: string, exchange: "BRVM" | "NGX") {
     const parser = robotsParser(`${origin}/robots.txt`, text);
     if (parser.isAllowed(url, UA) === false) throw new Error("robots.txt refuse ce document");
     // Un seul document par invocation ; respecter le Crawl-delay (défauts BRVM 10s, NGX 3s).
-    const wait = Math.max(3, parser.getCrawlDelay(UA) ?? (exchange === "BRVM" ? 10 : 3));
+    const wait = Math.max(3, parser.getCrawlDelay(UA) ?? MARKET_REGISTRY[exchange].dataSources.crawlDelaySeconds);
     if (wait > 30) throw new Error("Crawl-delay incompatible avec le budget temps");
     await new Promise((r) => setTimeout(r, wait * 1000));
   }

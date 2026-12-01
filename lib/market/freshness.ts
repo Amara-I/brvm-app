@@ -7,13 +7,16 @@
 // Les jours fériés ne sont pas connus : un jour férié sans séance apparaît
 // donc « données anciennes » le lendemain matin, jamais « en cours » à tort.
 
-export type FreshnessExchange = "BRVM" | "NGX";
+import { MARKET_REGISTRY, isLiveMarketCode, type LiveMarketCode } from "@/lib/markets/registry";
+
+export type FreshnessExchange = LiveMarketCode;
 export type FreshnessState = "LIVE" | "CLOSED" | "STALE" | "UNKNOWN";
 
-const SESSIONS: Record<FreshnessExchange, { open: number; close: number }> = {
-  BRVM: { open: 9 * 60, close: 15 * 60 + 30 },
-  NGX: { open: 8 * 60 + 30, close: 13 * 60 + 30 },
-};
+/** Séance d'une place, lue dans le registre (`lib/markets/registry.ts`). */
+function session(exchange: FreshnessExchange): { open: number; close: number } {
+  const s = MARKET_REGISTRY[exchange].session;
+  return { open: s.openUtcMin, close: s.closeUtcMin };
+}
 
 /** Au-delà, un cours intraday n'est plus « en direct » (le rafraîchissement tourne toutes les 30 min). */
 export const LIVE_MAX_AGE_MS = 90 * 60 * 1000;
@@ -24,7 +27,7 @@ function isWeekday(d: Date): boolean {
 }
 
 function sessionStartOn(d: Date, exchange: FreshnessExchange): Date {
-  const { open } = SESSIONS[exchange];
+  const { open } = session(exchange);
   return new Date(
     Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), Math.floor(open / 60), open % 60)
   );
@@ -33,7 +36,7 @@ function sessionStartOn(d: Date, exchange: FreshnessExchange): Date {
 export function isSessionOpen(exchange: FreshnessExchange, now: Date): boolean {
   if (!isWeekday(now)) return false;
   const minutes = now.getUTCHours() * 60 + now.getUTCMinutes();
-  const { open, close } = SESSIONS[exchange];
+  const { open, close } = session(exchange);
   return minutes >= open && minutes <= close;
 }
 
@@ -66,5 +69,5 @@ export function marketFreshness(input: {
 
 /** Place supportée par l'indicateur (les autres places ne sont pas encore live). */
 export function freshnessExchangeOf(code: string | null | undefined): FreshnessExchange | null {
-  return code === "BRVM" || code === "NGX" ? code : null;
+  return isLiveMarketCode(code) ? code : null;
 }

@@ -1,6 +1,7 @@
 // Landing page — contenu aligné sur les modules réels de la plateforme OuestBourse.
 // Chiffres exclusivement issus des données BRVM (jamais inventés).
 
+import { isPrimaryMarket } from "@/lib/markets/registry";
 import CompanyMark from "@/components/ui/CompanyMark";
 import ScoreBadge from "@/components/ui/ScoreBadge";
 import SignalBadge from "@/components/ui/SignalBadge";
@@ -193,14 +194,14 @@ export default function LandingPage({
             <div className={styles.exchangeRow} aria-label={t("landing.hero.exchangesAria")}>
               {landingExchanges.map((exchange) => {
                 const title = exchange.live
-                  ? exchange.code === "BRVM"
+                  ? isPrimaryMarket(exchange.code)
                     ? t("landing.hero.regionBrvm")
                     : exchange.region
                   : t("landing.hero.soon");
                 const chipClass = exchange.live
                   ? `${styles.exchangeChip} ${styles.exchangeLive}`
                   : styles.exchangeChip;
-                if (exchange.live && exchange.code !== "BRVM") {
+                if (exchange.live && !isPrimaryMarket(exchange.code)) {
                   return (
                     <Link
                       key={exchange.code}

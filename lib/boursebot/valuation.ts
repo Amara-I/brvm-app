@@ -2,6 +2,7 @@
 // projection 2026–2028 (lib/fundamental/forward-valuation.ts) et lecture par
 // type de portefeuille, telles qu'affichées sur l'onglet Analyse fondamentale.
 // Réservé aux membres (même règle que la fiche : le teaser visiteur retire la projection).
+import { marketCurrencyLabel } from "@/lib/markets/registry";
 import type { BrvmFundamentalAnalysis } from "@/lib/fundamental/brvm-analysis";
 import { can, type Viewer } from "@/lib/entitlements/viewer";
 import { companyLink } from "./links";
@@ -57,7 +58,7 @@ export function presentValuation(src: ValuationSource, viewer: Viewer) {
     ticker: src.ticker,
     name: src.name,
     exchange: src.exchange,
-    currency: src.exchange === "NGX" ? "NGN" : "FCFA",
+    currency: marketCurrencyLabel(src.exchange),
     price: r(src.price),
     sessionDate: src.sessionDate ?? "N/D",
     href: companyLink(src.ticker, src.exchange),

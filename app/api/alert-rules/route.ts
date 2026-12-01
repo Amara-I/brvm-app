@@ -1,5 +1,6 @@
 // GET/POST /api/alert-rules — règles (variation jour / horizon / signal / indice).
 
+import { onLiveExchanges } from "@/lib/markets/listing-scope";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { AlertRuleKind } from "@prisma/client";
@@ -94,7 +95,7 @@ export async function POST(request: NextRequest) {
 
     const ticker = data.ticker.toUpperCase();
     const company = await prisma.company.findFirst({
-      where: { ticker, exchange: { in: ["BRVM", "NGX"] } },
+      where: { ticker, exchange: onLiveExchanges() },
       select: { id: true, ticker: true, exchange: true },
     });
     if (!company) return apiError(`Ticker inconnu : ${ticker}`, 404);

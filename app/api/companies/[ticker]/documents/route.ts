@@ -1,9 +1,10 @@
+import { LIVE_MARKET_CODES, PRIMARY_MARKET_CODE } from "@/lib/markets/registry";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { apiSuccess, apiNotFound, apiValidationError, cacheHeaders } from "@/lib/api/response";
 export const dynamic = "force-dynamic";
-const query = z.object({ exchange: z.enum(["BRVM", "NGX"]).default("BRVM"), page: z.coerce.number().int().min(1).default(1) });
+const query = z.object({ exchange: z.enum(LIVE_MARKET_CODES).default(PRIMARY_MARKET_CODE), page: z.coerce.number().int().min(1).default(1) });
 export async function GET(request: NextRequest, { params }: { params: { ticker: string } }) {
   const parsed = query.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   if (!parsed.success) return apiValidationError(parsed.error);

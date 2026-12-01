@@ -10,11 +10,17 @@ import type { QuoteMarket } from "@/lib/quotes/types";
 /** Étiquette du jeu de données marché BRVM (lib/api/companies-full-dataset.ts). */
 export const COMPANIES_FULL_TAG = "companies-full";
 
+/** Jeu de données marché à invalider, par place live. */
+const MARKET_DATASET_TAG: Record<QuoteMarket, string> = {
+  BRVM: COMPANIES_FULL_TAG,
+  NGX: NGX_MARKET_TAG,
+};
+
 export function quoteRevalidationTags(opts: { markets: readonly QuoteMarket[]; tickers?: readonly string[] }): string[] {
   const tags = new Set<string>([QUOTES_TAG]);
   for (const market of opts.markets) {
     tags.add(quoteMarketTag(market));
-    tags.add(market === "BRVM" ? COMPANIES_FULL_TAG : NGX_MARKET_TAG);
+    tags.add(MARKET_DATASET_TAG[market]);
   }
   for (const ticker of opts.tickers ?? []) {
     if (ticker) tags.add(quoteTickerTag(ticker));

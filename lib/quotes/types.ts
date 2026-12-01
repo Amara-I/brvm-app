@@ -1,7 +1,9 @@
 // Dernier cours « live » d'une action : forme partagée serveur / client.
 // Aucune valeur inventée : un champ inconnu vaut null (affiché « N/D »).
 
-export type QuoteMarket = "BRVM" | "NGX";
+import { parseLiveMarket, type LiveMarketCode } from "@/lib/markets/registry";
+
+export type QuoteMarket = LiveMarketCode;
 
 export interface LatestQuote {
   ticker: string;
@@ -28,8 +30,7 @@ export interface LatestQuotesPayload {
 }
 
 export function parseQuoteMarket(raw: string | null | undefined): QuoteMarket | null {
-  const v = String(raw ?? "").trim().toUpperCase();
-  return v === "BRVM" || v === "NGX" ? v : null;
+  return parseLiveMarket(raw);
 }
 
 /** Normalise une liste de tickers (`A,B`), majuscules, sans doublon, bornée. */

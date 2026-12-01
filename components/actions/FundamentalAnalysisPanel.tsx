@@ -3,6 +3,7 @@
 // Onglet Analyse fondamentale, partagé par les fiches BRVM et NGX : mêmes 8 étapes,
 // montants dans la devise de la place (FCFA ou ₦). Le score de Vue d'ensemble n'est pas recalculé.
 
+import { MARKET_REGISTRY, isPrimaryMarket } from "@/lib/markets/registry";
 import ScoreBadge from "@/components/ui/ScoreBadge";
 import SignalBadge from "@/components/ui/SignalBadge";
 import type { SignalLabel } from "@/lib/ui/score-signal-tokens";
@@ -137,8 +138,7 @@ function marketCopy(t: TFunc, market: FundamentalMarket, key: MarketCopyKey, var
 
 /** Lien vers la fiche d'un pair, selon la place. */
 export function peerSheetHref(market: FundamentalMarket, ticker: string): string {
-  const safe = encodeURIComponent(ticker);
-  return market === "NGX" ? `/marches/ngx/actions/${safe}` : `/actions/${safe}`;
+  return `${MARKET_REGISTRY[market].routes.sheetPrefix}/${encodeURIComponent(ticker)}`;
 }
 
 export default function FundamentalAnalysisPanel({
@@ -204,7 +204,8 @@ export function FundamentalAnalysisBody({
   const nd = t("common.nd");
   const bnUnit = market === "NGX" ? t("ngx.sheet.unitBn") : t("company.fundamental.field.bnUnit");
   const bn = (v: number | null) => (v == null ? nd : `${format.decimal(v, Math.abs(v) >= 100 ? 0 : 1)} ${bnUnit}`);
-  const fcfa = (v: number | null) => (v == null ? nd : market === "NGX" ? format.money(v, "NGN") : format.fcfa(v));
+  const fcfa = (v: number | null) =>
+    v == null ? nd : isPrimaryMarket(market) ? format.fcfa(v) : format.money(v, MARKET_REGISTRY[market].currency.code);
   const pct = (v: number | null, digits = 1, sign = false) => (v == null ? nd : format.percent(v, digits, sign));
   const mult = (v: number | null) => (v == null ? nd : `${format.decimal(v, 1)}×`);
   const day = (iso: string | null) =>
@@ -1333,7 +1334,7 @@ function Conclusion({
   preferredPortfolioType: PortfolioTypeId | null;
 }) {
   const compact = (v: number) => format.number(v, { notation: "compact", maximumFractionDigits: 1 });
-  const fcfaCompact = (v: number) => (market === "NGX" ? `${compact(v)} ₦` : `${compact(v)} FCFA`);
+  const fcfaCompact = (v: number) => `${compact(v)} ${MARKET_REGISTRY[market].currency.symbol}`;
   const label = (id: PortfolioTypeId) => localizedTypeDef(getPortfolioTypeDef(id), locale);
   const match = preferredPortfolioType != null && model.adapted.includes(preferredPortfolioType) ? preferredPortfolioType : null;
   return (

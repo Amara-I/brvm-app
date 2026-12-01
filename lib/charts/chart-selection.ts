@@ -2,6 +2,7 @@
 // correspondance avec le catalogue mis en cache (`chart-catalog-v1`).
 // Module pur — testé en vitest, sans Prisma ni React.
 
+import { type LiveMarketCode, isLiveMarketCode, PRIMARY_MARKET_CODE } from "@/lib/markets/registry";
 import { normalizeExchange } from "@/lib/search/routes";
 import type { ChartCatalogEntry } from "./chart-catalog-core";
 
@@ -70,10 +71,10 @@ export function chartWorkbenchHref(entry: ChartInstrumentRef): string {
   const exchange = normalizeExchange(entry.exchange);
   const symbol = entry.symbol.trim().toUpperCase();
   if (entry.kind === "index") {
-    const value = exchange === "BRVM" ? symbol : `${exchange}:${symbol}`;
+    const value = exchange === PRIMARY_MARKET_CODE ? symbol : `${exchange}:${symbol}`;
     return `/graphes?indice=${encodeURIComponent(value)}`;
   }
-  if (exchange === "BRVM") return `/graphes?ticker=${encodeURIComponent(symbol)}`;
+  if (exchange === PRIMARY_MARKET_CODE) return `/graphes?ticker=${encodeURIComponent(symbol)}`;
   return `/graphes?ticker=${encodeURIComponent(`${exchange}:${symbol}`)}`;
 }
 
@@ -97,7 +98,7 @@ function findCompany(
     return pool.find((entry) => entry.exchange === exchange && matchesSymbol(entry, symbol));
   }
   return (
-    pool.find((entry) => entry.exchange === "BRVM" && matchesSymbol(entry, symbol)) ??
+    pool.find((entry) => entry.exchange === PRIMARY_MARKET_CODE && matchesSymbol(entry, symbol)) ??
     pool.find((entry) => matchesSymbol(entry, symbol))
   );
 }
@@ -112,7 +113,7 @@ function findIndex(
   const match = (entry: ChartCatalogEntry) =>
     (!exchange || entry.exchange === exchange) && (matchesSymbol(entry, symbol) || matchesSymbol(entry, code));
   if (exchange) return pool.find(match);
-  return pool.find((entry) => entry.exchange === "BRVM" && match(entry)) ?? pool.find(match);
+  return pool.find((entry) => entry.exchange === PRIMARY_MARKET_CODE && match(entry)) ?? pool.find(match);
 }
 
 /** Instrument visé par l'URL, ou `null` si le paramètre ne correspond à rien. */
@@ -140,9 +141,9 @@ export function defaultChartInstrument(entries: ChartCatalogEntry[]): ChartCatal
   if (entries.length === 0) return null;
   return (
     entries.find(
-      (entry) => entry.kind === "company" && entry.exchange === "BRVM" && entry.symbol === DEFAULT_CHART_TICKER
+      (entry) => entry.kind === "company" && entry.exchange === PRIMARY_MARKET_CODE && entry.symbol === DEFAULT_CHART_TICKER
     ) ??
-    entries.find((entry) => entry.kind === "company" && entry.exchange === "BRVM") ??
+    entries.find((entry) => entry.kind === "company" && entry.exchange === PRIMARY_MARKET_CODE) ??
     entries[0] ??
     null
   );
@@ -166,13 +167,13 @@ export type ChartUniverseItem = {
   sector: string;
   countryFlag: string;
   kind?: "company" | "index";
-  exchange?: "BRVM" | "NGX";
+  exchange?: LiveMarketCode;
 };
 
 /** Univers du workbench : BRVM + NGX uniquement, alimenté par le catalogue. */
 export function catalogToUniverse(entries: ChartCatalogEntry[]): ChartUniverseItem[] {
   return entries
-    .filter((entry) => entry.exchange === "BRVM" || entry.exchange === "NGX")
+    .filter((entry) => isLiveMarketCode(entry.exchange))
     .map((entry) => ({
       ticker: entry.symbol,
       name: entry.name,
@@ -180,7 +181,7 @@ export function catalogToUniverse(entries: ChartCatalogEntry[]): ChartUniverseIt
       sector: entry.sector ?? "",
       countryFlag: entry.countryFlag,
       kind: entry.kind,
-      exchange: entry.exchange as "BRVM" | "NGX",
+      exchange: entry.exchange as LiveMarketCode,
     }));
 }
 

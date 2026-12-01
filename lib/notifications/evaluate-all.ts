@@ -1,6 +1,7 @@
 // Évalue toutes les règles d'alerte contre les cours / indices CANONIQUES en base.
 // Jamais de prix inventé. Best-effort : un sous-ensemble qui échoue n'arrête pas les autres.
 
+import { liveMarketsWith } from "@/lib/markets/registry";
 import { AlertRuleKind, type Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { evaluateActivePriceAlerts } from "../alerts/evaluate-price-alerts";
@@ -61,7 +62,7 @@ function numParam(raw: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-const ALL_EXCHANGES: AlertExchange[] = ["BRVM", "NGX"];
+const ALL_EXCHANGES: AlertExchange[] = liveMarketsWith("alerts");
 
 export async function evaluateAllAlerts(options?: {
   tickers?: string[];

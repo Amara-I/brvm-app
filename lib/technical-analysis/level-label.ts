@@ -1,6 +1,7 @@
 // Libellés de prix selon la place : FCFA (BRVM) ou naira ₦ (NGX), groupés à la française,
 // écart en % depuis le cours. Les mots (Objectif, Cours…) sont choisis par l'appelant.
 
+import type { ListingCurrency } from "@/lib/markets/listing-scope";
 import { NBSP as UNIT_SPACE, NNBSP } from "@/lib/text/no-break";
 
 // Groupement des milliers en espace fine insécable, espace insécable avant l'unité :
@@ -8,7 +9,7 @@ import { NBSP as UNIT_SPACE, NNBSP } from "@/lib/text/no-break";
 const NBSP = /[\u202f\u00a0]/g;
 
 /** Devise de cotation : XOF = FCFA (BRVM), NGN = naira (NGX), PTS = points d'indice. */
-export type PriceCurrency = "XOF" | "NGN" | "PTS";
+export type PriceCurrency = ListingCurrency | "PTS";
 
 /** Unité à 2 décimales (naira, points d'indice) — le FCFA reste entier. */
 export function hasDecimals(currency: PriceCurrency | undefined): boolean {

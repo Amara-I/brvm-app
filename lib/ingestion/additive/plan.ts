@@ -1,7 +1,8 @@
+import { LIVE_MARKET_CODES, type LiveMarketCode } from "@/lib/markets/registry";
 import { z } from "zod";
 const day = z.iso.date();
 export const enrichmentSchema = z.object({
-  exchange: z.enum(["BRVM", "NGX"]),
+  exchange: z.enum(LIVE_MARKET_CODES),
   kind: z.enum(["history", "publications"]).default("history"),
   from: day.default("2006-01-01"),
   to: day.optional(),
@@ -18,7 +19,7 @@ export type EnrichmentOptions = z.infer<typeof enrichmentSchema>;
 export interface WorkItem { ticker: string | null; from: string; to: string }
 
 /** BRVM : fenêtres mensuelles ≤31 jours, pas une interpolation mensuelle ; NGX : PDF par séance. */
-export function historyWork(exchange: "BRVM" | "NGX", tickers: string[], from: string, to: string): WorkItem[] {
+export function historyWork(exchange: LiveMarketCode, tickers: string[], from: string, to: string): WorkItem[] {
   const windows: WorkItem[] = [];
   let start = new Date(`${from}T00:00:00Z`);
   while (start.toISOString().slice(0, 10) <= to) {

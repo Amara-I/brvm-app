@@ -1,10 +1,11 @@
 "use client";
 
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import type { CSSProperties } from "react";
 import { brvmLogoSrc } from "@/lib/brvm/logo-manifest";
 import { ngxLogoSrc } from "@/lib/ngx/logo-manifest";
 
-export type LogoMarket = "BRVM" | "NGX";
+export type LogoMarket = LiveMarketCode;
 
 /** Initiales affichées en l'absence de logo (deux premiers caractères du ticker). */
 export function tickerMonogram(ticker: string): string {
@@ -12,10 +13,15 @@ export function tickerMonogram(ticker: string): string {
   return t.slice(0, 2) || "?";
 }
 
+/** Manifeste de logos par place live (ajouter une place au registre impose d'en fournir un). */
+const LOGO_RESOLVERS: Record<LogoMarket, (ticker: string | null | undefined) => string | null> = {
+  BRVM: brvmLogoSrc,
+  NGX: ngxLogoSrc,
+};
+
 /** Chemin du logo local, selon le marché. Sans marché, NGX puis BRVM. */
 export function companyLogoSrc(ticker: string | null | undefined, market?: LogoMarket): string | null {
-  if (market === "BRVM") return brvmLogoSrc(ticker);
-  if (market === "NGX") return ngxLogoSrc(ticker);
+  if (market) return LOGO_RESOLVERS[market](ticker);
   return ngxLogoSrc(ticker) ?? brvmLogoSrc(ticker);
 }
 

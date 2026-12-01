@@ -2,6 +2,7 @@
 // en points, participation des composantes. Tout vient de caches serveur :
 // fiche d'indice (1 h), variations BRVM (1 h), vue d'ensemble NGX (10 min).
 
+import type { LiveMarketCode } from "@/lib/markets/registry";
 import { detailFromBundle } from "@/lib/api/market-indices";
 import { loadNgxOverview } from "@/lib/markets/ngx-browse";
 import { ngxSectorGroup, sectorSlug, type NgxSectorGroup } from "@/lib/ngx/sectors";
@@ -26,7 +27,7 @@ import type { MarketIndexDetail } from "@/lib/markets/index-view";
 export const INDEX_ANALYSIS_DAYS = 365 + CHART_CACHE_LOOKBACK_PAD_DAYS;
 
 export interface IndexPageData {
-  exchange: "BRVM" | "NGX";
+  exchange: LiveMarketCode;
   detail: MarketIndexDetail;
   risk: IndexRisk;
   athValue: number | null;
@@ -92,7 +93,7 @@ async function ngxMoves(): Promise<ConstituentMove[]> {
   }));
 }
 
-async function breadthFor(detail: MarketIndexDetail, exchange: "BRVM" | "NGX"): Promise<IndexBreadth | null> {
+async function breadthFor(detail: MarketIndexDetail, exchange: LiveMarketCode): Promise<IndexBreadth | null> {
   try {
     if (exchange === "NGX") {
       const scope = ngxBreadthScope(detail.code, await ngxMoves());
@@ -111,7 +112,7 @@ async function breadthFor(detail: MarketIndexDetail, exchange: "BRVM" | "NGX"): 
   }
 }
 
-export async function loadIndexPage(code: string, exchange: "BRVM" | "NGX"): Promise<IndexPageData | null> {
+export async function loadIndexPage(code: string, exchange: LiveMarketCode): Promise<IndexPageData | null> {
   const bundle = await loadIndexSheetBundle(code, exchange);
   if (!bundle) return null;
   const detail = await detailFromBundle(bundle);
