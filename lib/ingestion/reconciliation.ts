@@ -15,6 +15,8 @@ import type { DataSourceCode, RawIndexQuote, RawPriceQuote } from "./types";
 export const SOURCE_PRIORITY: DataSourceCode[] = [
   "BRVM_OFFICIEL",
   "NGX_OFFICIEL",
+  // Source unique des titres GSE (aucun recoupement avec BRVM/NGX : autres sociétés).
+  "GSE_OFFICIEL",
   "SIKAFINANCE",
   "OUESTBOURSE",
   "RICHBOURSE",

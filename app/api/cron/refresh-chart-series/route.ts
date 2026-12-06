@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isCronAuthorized } from "@/lib/security/cron-auth";
 import { refreshChartSeries } from "@/lib/charts/refresh-chart-series";
 import { sendIngestionAlert } from "@/lib/ingestion/alerts";
+import { isDbMarketCode } from "@/lib/markets/registry";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -34,9 +35,15 @@ export async function GET(request: NextRequest) {
         .filter((k): k is "COMPANY" | "INDEX" => k === "COMPANY" || k === "INDEX")
     : undefined;
 
+  // `exchange=NGX|GSE` : périmètre d'une place (GSE cachée : écriture seulement,
+  // les lecteurs sont bornés aux places live). Défaut : comportement historique.
+  const exchangeRaw = q.get("exchange")?.trim().toUpperCase();
+  const exchange = isDbMarketCode(exchangeRaw) ? exchangeRaw : undefined;
+
   try {
     const summary = await refreshChartSeries({
       symbols: symbols?.length ? symbols : undefined,
+      exchange,
       kinds,
       after,
       timeBudgetMs: Number.isFinite(budgetMs) && budgetMs > 0 ? budgetMs : 45_000,

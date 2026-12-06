@@ -53,7 +53,7 @@ export interface MarketPriceCollar {
   readonly envVar: string;
   /**
    * Plancher absolu (devise de la place) sous un seuil de cours. GSE : ±0,01 GH₵
-   * quand le cours est < 0,10 GH₵. Non appliqué en 0.1 (aucun cours GSE).
+   * quand le cours est < 0,10 GH₵. Appliqué par `collarConfigForExchange` depuis la 1.2.
    */
   readonly absoluteFloor?: { readonly belowPrice: number; readonly maxMove: number };
 }

@@ -5,6 +5,8 @@ export function dataSourceLabel(source: string | null | undefined): string {
       return "BRVM officiel";
     case "NGX_OFFICIEL":
       return "NGX officiel";
+    case "GSE_OFFICIEL":
+      return "GSE officiel";
     case "SIKAFINANCE":
       return "Sikafinance";
     case "OUESTBOURSE":

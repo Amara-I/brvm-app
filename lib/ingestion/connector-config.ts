@@ -24,6 +24,12 @@ export interface ConnectorFeatureFlags {
    * La création automatique se coupe par place : `LISTING_AUTO_CREATE_{CODE}=false`.
    */
   listingWatch: boolean;
+  /**
+   * Cours, indices et taux EUR→GHS de la Ghana Stock Exchange (phase 1.2).
+   * Défaut **false** : la GSE reste cachée et rien n'est écrit tant que
+   * `INGESTION_ENABLE_GSE=true` n'est pas posé sur Vercel.
+   */
+  gse: boolean;
 }
 
 export interface HistoryBackfillFlags {
@@ -86,6 +92,8 @@ export function getConnectorFeatureFlags(): ConnectorFeatureFlags {
     // INGESTION_ENABLE_NGX=false.
     ngx: envFlag("INGESTION_ENABLE_NGX", true),
     listingWatch: envFlag("INGESTION_ENABLE_LISTING_WATCH", true),
+    // GSE (gse.com.gh, tables 39 et 47) : désactivée par défaut.
+    gse: envFlag("INGESTION_ENABLE_GSE", false),
   };
 }
 

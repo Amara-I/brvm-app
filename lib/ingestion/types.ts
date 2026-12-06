@@ -8,6 +8,7 @@
 export type DataSourceCode =
   | "BRVM_OFFICIEL"
   | "NGX_OFFICIEL"
+  | "GSE_OFFICIEL"
   | "SIKAFINANCE"
   | "OUESTBOURSE"
   | "RICHBOURSE"

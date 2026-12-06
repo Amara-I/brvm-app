@@ -129,12 +129,13 @@ async function loadChartCatalogUncached(): Promise<ChartCatalog> {
       orderBy: [{ exchange: "asc" }, { ticker: "asc" }],
     }),
     prisma.marketIndex.findMany({
-      where: { values: { some: { isCanonical: true } } },
+      // Places live seulement (indices GSE en base depuis la 1.2, place cachée).
+      where: { exchange: onLiveExchanges(), values: { some: { isCanonical: true } } },
       select: { code: true, name: true, exchange: true },
       orderBy: [{ exchange: "asc" }, { code: "asc" }],
     }),
     prisma.company.count({ where: { isActive: true, exchange: onLiveExchanges() } }),
-    prisma.marketIndex.count(),
+    prisma.marketIndex.count({ where: { exchange: onLiveExchanges() } }),
   ]);
 
   return assembleCatalog(

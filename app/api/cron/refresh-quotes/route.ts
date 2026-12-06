@@ -8,7 +8,9 @@
 // quotidiens (vercel.json inchangé) ; un ordonnanceur externe peut l'appeler.
 //
 // Paramètres :
-//   - `market=BRVM` (défaut, comportement historique) | `NGX` | `ALL` ;
+//   - `market=BRVM` (défaut, comportement historique) | `NGX` | `GSE` | `ALL` ;
+//     GSE (place cachée, phase 1.2) : seulement si `INGESTION_ENABLE_GSE=true`,
+//     sinon ignorée sans requête ; aucune alerte ni invalidation de cache public ;
 //   - `alerts=0` : ne pas évaluer les alertes à chaque passage (défaut : évaluées) ;
 //   - `force=1` : tirer même hors séance (sinon, hors séance et le week-end,
 //     la place est ignorée sans requête vers la source).
@@ -21,22 +23,27 @@ import { revalidateQuotesAfterWrite } from "@/lib/cache/revalidate-quotes";
 import { revalidateMarketIndicesCache } from "@/lib/cache/market-cache";
 import { runBrvmQuotesRefresh, type BrvmQuotesRefreshSummary } from "@/lib/ingestion/run-brvm-quotes-refresh";
 import { runNgxDailyIngest, type NgxIngestSummary } from "@/lib/ingestion/run-ngx-ingest";
+import { gseIngestEnabled, runGseDailyIngest, type GseIngestSummary } from "@/lib/ingestion/run-gse-ingest";
 import { sendIngestionAlert } from "@/lib/ingestion/alerts";
 import { isCronAuthorized } from "@/lib/security/cron-auth";
-import { intradayMarkets, intradayWindowOpen } from "@/lib/quotes/market-hours";
+import { intradayMarkets, intradayWantsGse, intradayWindowOpen } from "@/lib/quotes/market-hours";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
 const NGX_BUDGET_MS = 40_000;
+const GSE_BUDGET_MS = 30_000;
 
 export async function GET(request: NextRequest) {
   if (!isCronAuthorized(request)) {
     return NextResponse.json({ ok: false, error: "Non autorisé" }, { status: 401 });
   }
   const params = request.nextUrl.searchParams;
-  const markets = intradayMarkets(params.get("market"));
+  const rawMarket = params.get("market");
+  const wantsGse = intradayWantsGse(rawMarket);
+  // `market=GSE` seul ne doit pas retomber sur la BRVM (repli de `intradayMarkets`).
+  const markets = rawMarket?.trim().toUpperCase() === "GSE" ? [] : intradayMarkets(rawMarket);
   const force = params.get("force") === "1";
   const evaluateAlerts = params.get("alerts") !== "0";
   const now = new Date();
@@ -44,6 +51,7 @@ export async function GET(request: NextRequest) {
   const data: {
     brvm?: BrvmQuotesRefreshSummary | { skipped: true; skipReason: string };
     ngx?: NgxIngestSummary | { skipped: true; skipReason: string };
+    gse?: GseIngestSummary | { skipped: true; skipReason: string };
   } = {};
 
   try {
@@ -86,6 +94,18 @@ export async function GET(request: NextRequest) {
           }
         }
         data.ngx = summary;
+      }
+    }
+
+    if (wantsGse) {
+      if (!gseIngestEnabled()) {
+        data.gse = { skipped: true, skipReason: "GSE désactivée (INGESTION_ENABLE_GSE)" };
+      } else if (!force && !intradayWindowOpen("GSE", now)) {
+        data.gse = { skipped: true, skipReason: "GSE fermée (hors séance)" };
+      } else {
+        // Dernière séance publiée par la table 39 (cours seulement). `sessionIsToday`
+        // indique si la source publie en cours de séance (sinon : veille).
+        data.gse = await runGseDailyIngest({ mode: "intraday", budgetMs: GSE_BUDGET_MS, refreshCharts: false, now });
       }
     }
 
