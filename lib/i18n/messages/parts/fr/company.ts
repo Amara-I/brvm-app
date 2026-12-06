@@ -387,6 +387,7 @@ export const company = {
     disclaimer:
       "⚠️ Projections basées sur la régression linéaire des données historiques. Non garanties. Scénarios ±15% par rapport à la tendance centrale.",
     currencyNgn: "Montants en nairas (NGN).",
+    currencyGhs: "Montants en cédis (GHS).",
   },
   comparison: {
     select: "Sélectionner jusqu'à 3 actions à comparer",
@@ -399,6 +400,7 @@ export const company = {
     indicator: "Indicateur",
     price: "Cours actuel (FCFA)",
     priceNgn: "Cours actuel (NGN)",
+    priceGhs: "Cours actuel (GHS)",
     score: "Score (/100)",
     signal: "Signal",
     perf5pct: "Perf. 5 ans (%)",
@@ -411,11 +413,25 @@ export const company = {
     mktcap: "Cap. boursière",
     mktcapValue: "{value} Mds",
     mktcapValueNgn: "{value} Mds ₦",
+    mktcapValueGhs: "{value} Mds GH₵",
     perf5: "Perf. 5 ans",
     divYield: "Rend. div.",
     confidence: "Confiance",
   },
   fundamental: {
+    gse: {
+      intro:
+        "Huit lectures, les mêmes que sur une fiche BRVM : chacune résume un verdict et des chiffres, et s'ouvre pour le détail. Les montants sont en cédis (GH₵). Ce qui n'est pas en base reste N/D.",
+      noEquity:
+        "PBR = capitalisation ÷ derniers capitaux propres confirmés (comptes publiés à la GSE). Sans capitaux propres confirmés, la méthode reste non calculée.",
+      accountsNote: "Comptes en milliards de cédis (Md GH₵), tels qu'enregistrés. Une valeur absente reste N/D.",
+      ratiosNote:
+        "PER = capitalisation ÷ résultat net du dernier exercice ; PBR = capitalisation ÷ capitaux propres confirmés ; ROE et marge sur le même exercice. Zéro ou absent → N/D.",
+      dividendNote: "Dividende par action en cédis (GH₵). La source est indiquée lorsqu'elle est connue.",
+      outlookEmpty: "Aucune synthèse de perspectives n'est chargée pour ce titre.",
+      illiquidLowValue: "Valeur moyenne échangée : {value} GH₵ par séance.",
+      growthNote: "Croissance du CA comparée au secteur : taux annuel moyen (TCAM) sur les exercices publiés, pour la société comme pour les pairs.",
+    },
     ngx: {
       intro:
         "Huit lectures, les mêmes que sur une fiche BRVM : chacune résume un verdict et des chiffres, et s'ouvre pour le détail. Les montants sont en naira (₦). Ce qui n'est pas en base reste N/D.",
@@ -568,6 +584,8 @@ export const company = {
       },
       disclaimer:
         "Projection mécanique indicative à partir des comptes publiés. Ce n'est ni un objectif de cours ni un conseil en investissement.",
+      gseCaution:
+        "Les TCAM ghanéens peuvent être fortement influencés par l'inflation et la dépréciation du cédi ; une croissance plafonnée à 15 % reste une hypothèse mécanique, pas une prévision.",
       ngxCaution:
         "Les TCAM nigérians peuvent être fortement influencés par l'inflation et les effets de change ; une croissance plafonnée à 15 % reste une hypothèse mécanique, pas une prévision.",
     },

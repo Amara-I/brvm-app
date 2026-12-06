@@ -53,6 +53,6 @@ async function readIndices(): Promise<IndexSearchSource[]> {
  */
 export const getSiteSearchCatalog = cachedLoader(
   async () => assembleSiteSearchCatalog(await readCompanies(), await readIndices()),
-  ["site-search-catalog-v1"],
+  ["site-search-catalog-v2"],
   { revalidate: 60, tags: ["companies-nav", MARKET_INDICES_TAG] },
 );

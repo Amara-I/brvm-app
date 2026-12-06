@@ -41,8 +41,8 @@ describe("registre des places : forme", () => {
 
   it("dérive les places live du drapeau `live`", () => {
     expect([...LIVE_MARKET_CODES]).toEqual(MARKET_CODES.filter((c) => MARKET_REGISTRY[c].live));
-    expect(liveMarkets().map((m) => m.code)).toEqual(["BRVM", "NGX"]);
-    expect(secondaryLiveMarketCodes()).toEqual(["NGX"]);
+    expect(liveMarkets().map((m) => m.code)).toEqual(["BRVM", "NGX", "GSE"]);
+    expect(secondaryLiveMarketCodes()).toEqual(["NGX", "GSE"]);
   });
 
   it.each(MARKET_CODES)("%s : champs cohérents", (code) => {
@@ -122,12 +122,12 @@ describe("registre des places : valeurs BRVM / NGX inchangées", () => {
   });
 });
 
-describe("GSE déclarée mais invisible", () => {
+describe("GSE live (phase 2.1)", () => {
   const gse = MARKET_REGISTRY.GSE;
 
   it("porte les paramètres de marché du plan", () => {
-    expect(gse.live).toBe(false);
-    expect(gse.routable).toBe(false);
+    expect(gse.live).toBe(true);
+    expect(gse.routable).toBe(true);
     expect(gse.currency).toMatchObject({ code: "GHS", label: "GH₵", priceDecimals: 2, fcfaConversion: "eurCross" });
     expect(gse.timezone).toBe("Africa/Accra");
     expect(gse.session).toEqual({ preOpenUtcMin: 570, openUtcMin: 600, closeUtcMin: 900 });
@@ -135,16 +135,23 @@ describe("GSE déclarée mais invisible", () => {
     expect(gse.indices.headlineCode).toBe("GSE_CI");
   });
 
-  it("n'entre dans aucune liste live", () => {
-    expect(LIVE_MARKET_CODES).not.toContain("GSE");
+  it("ouvre les écrans de la NGX, pas encore les modules de compte (phase 5.x)", () => {
+    expect(LIVE_MARKET_CODES).toContain("GSE");
+    const open = ["overview", "indices", "screener", "listedCompanies", "dividends", "companySheet", "scores", "signals", "valuation", "charts", "watchlist", "news", "documents"] as const;
     for (const f of FEATURES) {
-      expect(liveMarketsWith(f)).not.toContain("GSE");
-      expect(marketSupports("GSE", f)).toBe(false);
+      const expected = (open as readonly string[]).includes(f);
+      expect(marketSupports("GSE", f), f).toBe(expected);
+      expect(liveMarketsWith(f).includes("GSE"), f).toBe(expected);
     }
-    expect(isLiveMarketCode("GSE")).toBe(false);
-    expect(parseLiveMarket("gse")).toBeNull();
-    expect(coerceLiveMarket("GSE")).toBe("BRVM");
-    expect(liveMarketForCurrency("GHS")).toBeNull();
+    for (const f of ["portfolio", "alerts", "boursebot", "excelExport", "simulation", "intradayQuotes", "events"] as const) {
+      expect(marketSupports("GSE", f), f).toBe(false);
+    }
+    expect(isLiveMarketCode("GSE")).toBe(true);
+    expect(parseLiveMarket("gse")).toBe("GSE");
+    expect(coerceLiveMarket("GSE")).toBe("GSE");
+    expect(liveMarketForCurrency("GHS")).toBe("GSE");
+    expect(gse.indices.auxiliaryCodes).toEqual(["GSE_MCAP"]);
+    expect(gse.flag).toBe("🇬🇭");
   });
 });
 
@@ -168,9 +175,9 @@ describe("helpers", () => {
     expect(parseLiveMarket(undefined)).toBeNull();
   });
 
-  it("coerceLiveMarket reproduit `raw === \"NGX\" ? \"NGX\" : \"BRVM\"`", () => {
+  it("coerceLiveMarket : place live exacte, sinon BRVM", () => {
     for (const raw of ["NGX", "BRVM", "ngx", "", null, undefined, "GSE", "XYZ"]) {
-      expect(coerceLiveMarket(raw)).toBe(raw === "NGX" ? "NGX" : "BRVM");
+      expect(coerceLiveMarket(raw)).toBe(raw === "NGX" || raw === "GSE" ? raw : "BRVM");
     }
     expect(coerceLiveMarket(undefined, "NGX")).toBe("NGX");
   });

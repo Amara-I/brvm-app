@@ -41,21 +41,34 @@ export function displayPillarNote(note: string, locale: Locale, labels: LabelsAp
 export function translateDataSourceLabel(label: string, t: TFunc): string {
   if (label === "BRVM officiel") return t("market.sources.brvm");
   if (label === "NGX officiel") return t("market.sources.ngx");
+  if (label === "GSE officiel") return t("market.sources.gse");
   if (label === "Saisie manuelle") return t("market.sources.manual");
   return label;
 }
 
+type MessagePath = Parameters<TFunc>[0];
+
+const EXCHANGE_NAME_KEYS: Readonly<Record<string, MessagePath>> = {
+  BRVM: "market.exchange.brvmName",
+  BVMAC: "market.exchange.bvmacName",
+  NGX: "market.exchange.ngxName",
+  GSE: "market.exchange.gseName",
+};
+
+const EXCHANGE_REGION_KEYS: Readonly<Record<string, MessagePath>> = {
+  BRVM: "market.exchange.brvmRegion",
+  JSE: "market.exchange.jseRegion",
+  TSE: "market.exchange.tseRegion",
+  NGX: "market.exchange.ngxRegion",
+  GSE: "market.exchange.gseRegion",
+};
+
 export function translateExchangeName(code: string, fallback: string, t: TFunc): string {
-  if (code === "BRVM") return t("market.exchange.brvmName");
-  if (code === "BVMAC") return t("market.exchange.bvmacName");
-  if (code === "NGX") return t("market.exchange.ngxName");
-  return fallback;
+  const key = EXCHANGE_NAME_KEYS[code];
+  return key ? t(key) : fallback;
 }
 
 export function translateExchangeRegion(code: string, fallback: string, t: TFunc): string {
-  if (code === "BRVM") return t("market.exchange.brvmRegion");
-  if (code === "JSE") return t("market.exchange.jseRegion");
-  if (code === "TSE") return t("market.exchange.tseRegion");
-  if (code === "NGX") return t("market.exchange.ngxRegion");
-  return fallback;
+  const key = EXCHANGE_REGION_KEYS[code];
+  return key ? t(key) : fallback;
 }

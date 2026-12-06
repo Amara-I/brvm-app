@@ -2,13 +2,13 @@ export const charts = {
   meta: {
     title: "Graphes — OuestBourse",
     description:
-      "Tous les graphes OuestBourse : actions et indices BRVM et NGX, indicateurs et comparaison multi-titres.",
+      "Tous les graphes OuestBourse : actions et indices BRVM, NGX et GSE, indicateurs et comparaison multi-titres.",
   },
   page: {
     kicker: "Analyse technique",
     title: "Graphes",
-    lead: "Tous les graphes de la plateforme — actions et indices, BRVM et NGX. Une nouvelle cotation apparaît ici automatiquement.",
-    workbenchLead: "Actions et indices BRVM et NGX — indicateurs, tracés et comparaison. Recherchez un titre pour l’afficher.",
+    lead: "Tous les graphes de la plateforme — actions et indices, BRVM, NGX et GSE. Une nouvelle cotation apparaît ici automatiquement.",
+    workbenchLead: "Actions et indices BRVM, NGX et GSE — indicateurs, tracés et comparaison. Recherchez un titre pour l’afficher.",
     emptyTitle: "Aucun graphe disponible",
     emptyBody:
       "Les graphes s’afficheront dès que des séries de cours seront chargées. En l’absence de série, l’interface indique N/D.",

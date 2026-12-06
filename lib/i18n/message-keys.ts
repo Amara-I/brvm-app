@@ -5,6 +5,8 @@ const ALLOW_IDENTICAL = new Set([
   "OuestBourse",
   "BRVM",
   "NGX — Nigerian Exchange",
+  "GSE — Ghana Stock Exchange",
+  "Ghana · Ghana Stock Exchange",
   "FCFA",
   "Screener",
   "Excel",

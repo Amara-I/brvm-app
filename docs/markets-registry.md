@@ -6,7 +6,7 @@ URLs, mêmes contrats d'API, même rendu.
 
 ## Contenu d'une place
 
-| Champ | Rôle | BRVM | NGX | GSE (déclarée, non live) |
+| Champ | Rôle | BRVM | NGX | GSE (live depuis la 2.1) |
 |---|---|---|---|---|
 | `code`, `label`, `name` | Identité | BRVM | NGX | GSE |
 | `countries`, `region` | Pays ISO des sociétés domestiques | 8 pays UEMOA | NG | GH |
@@ -96,13 +96,14 @@ fonctionnalité demandée ; sinon page « bientôt » (vue d'ensemble, indices) 
 
 ## Occurrences restantes
 
-Cliquet : `lib/markets/hardcoded-markets.test.ts` (plafond **36 lignes** depuis la 0.3, 49 après la 0.2, 50 après la 0.1 dans
+Cliquet : `lib/markets/hardcoded-markets.test.ts` (plafond **25 lignes** depuis la bascule GSE 2.1, motif étendu à
+`=== "GSE"` ; 36 après la 0.3, 49 après la 0.2, 50 après la 0.1 dans
 `app`, `components`, `lib`, contre 221 lignes dans 76 fichiers avant 0.1). Une PR
 qui en retire doit baisser le plafond. Pour lister :
 
 ```bash
 rg -n --glob '!*.test.ts' --glob '!*.test.tsx' --glob '!lib/markets/registry.ts' \
-  -e '"BRVM" \| "NGX"' -e '\["BRVM", ?"NGX"\]' -e '[!=]== "NGX"' -e '[!=]== "BRVM"' -e '"XOF" \| "NGN"' \
+  -e '"BRVM" \| "NGX"' -e '\["BRVM", ?"NGX"\]' -e '[!=]== "NGX"' -e '[!=]== "BRVM"' -e '[!=]== "GSE"' -e '"XOF" \| "NGN"' \
   app components lib middleware.ts scripts
 ```
 
@@ -112,15 +113,21 @@ sources BRVM Sika/Richbourse). Les remplacer demande les composants génériques
 de la phase 0.3 ou le moteur « place secondaire » de la phase 2.1 ; les toucher
 ici aurait changé du rendu.
 
-### À traiter en 0.3 (routes, composants et i18n génériques)
+### Traité en 2.1 (bascule GSE)
 
-- `components/actions/CompanyComparisonPanel.tsx:160,161,234` — libellés NGN (clés i18n `…Ngn`)
-- `components/actions/CompanyProjectionPanel.tsx:218` — `company.projection.currencyNgn`
-- `components/actions/FundamentalAnalysisPanel.tsx:136,205,953,1200` — copie `company.fundamental.ngx.*`, `ngx.sheet.unitBn`
-- `components/indices/IndexDetailClient.tsx:191` — composition officielle (BRVM)
-- `components/marche/market-copy.ts:49,51,56,59` — clés `market.exchange.{brvm,ngx}*`
-- `lib/notifications/logic.ts:163` — `fmtNgn` (format ₦ des e-mails)
-- `app/api/export/excel/route.ts:146,150` — feuille « Données NGX »
+- Panneaux de fiche (comparaison, projection, analyse fondamentale) : clés par
+  devise (`…Ngn`, `…Ghs`) et par place (`company.fundamental.{ngx,gse}.*`) lues via
+  `liveMarketCurrencyKeySuffix` / `liveMarketCopyNamespace` (lib/markets/secondary-market.ts).
+- `components/marche/market-copy.ts` : tables de clés `market.exchange.*` (plus d'aiguillage).
+- `lib/notifications/logic.ts` : `fmtMoneyFor` lit la devise du registre (₦, GH₵, FCFA).
+- Textes GSE : espace `gse.*` (mêmes chemins que `ngx.*`), test
+  `lib/i18n/messages/gse-copy.test.ts` (aucune mention du Nigeria sur une page GSE).
+
+### Restant
+
+- `components/indices/IndexDetailClient.tsx` — composition officielle (BRVM)
+- `app/api/export/excel/route.ts` — feuille « Données NGX » (export fermé à la GSE, phase 5)
+- `lib/quotes/market-hours.ts`, `app/api/cron/refresh-quotes/route.ts` — la GSE n'a pas de cours intraday (ingestion de fin de séance)
 
 ### À traiter en 2.1 (moteur « place secondaire » paramétré)
 
@@ -143,8 +150,8 @@ ici aurait changé du rendu.
 - `scripts/chart-history-repair/apply.ts:272`
 
 Hors motif aussi : `components/landing/LandingPage.tsx:58`
-(`LANDING_EXCHANGE_CODES = ["BRVM", "NGX", "GSE", "NSE"]`, puces de l'accueil, GSE déjà
-affichée « bientôt » comme avant).
+(`LANDING_EXCHANGE_CODES = ["BRVM", "NGX", "GSE", "NSE"]`, puces de l'accueil ; la GSE
+y passe live avec le registre).
 
 ## Écarts relevés (non corrigés, pour ne rien changer)
 
@@ -172,3 +179,14 @@ affichée « bientôt » comme avant).
   pour toute autre place.
 - Migrations manuelles en deux temps (expand puis contract) : voir
   `docs/gse-schema-0.2.md`.
+
+## Phase 2.1 : GSE live
+
+- `MARKET_REGISTRY.GSE` : `live` et `routable` vrais ; pages vue d'ensemble, indices,
+  screener, sociétés cotées (+ menu par catégorie), dividendes, fiche 5 onglets,
+  graphes, actualités, rapports, liste de suivi. Fermés (API gardées, phase 5) :
+  portefeuille, alertes, BourseBot, export Excel, simulation, intraday.
+- ETF (GLD) : présentés au niveau des indices (`NgxEtfStrip`) et fiche réduite.
+- `GSE_MCAP` : série auxiliaire, jamais listée comme indice ; sert la
+  capitalisation officielle de la carte GSE de l'accueil (`indices.marketCapCode`).
+- Seuils de liquidité GSE (`LIQUIDITY_BANDS.GSE`) provisoires, à calibrer en 4.1.

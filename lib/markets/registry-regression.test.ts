@@ -35,15 +35,17 @@ const at = (iso: string) => new Date(iso);
 
 describe("périmètre et devises", () => {
   it("places live et défaut", () => {
-    expect([...LISTING_EXCHANGES]).toEqual(["BRVM", "NGX"]);
+    expect([...LISTING_EXCHANGES]).toEqual(["BRVM", "NGX", "GSE"]);
     expect(onExchange()).toEqual({ exchange: "BRVM" });
     expect(isListingExchange("NGX")).toBe(true);
     expect(isListingExchange("ngx")).toBe(false);
-    expect(isListingExchange("GSE")).toBe(false);
+    expect(isListingExchange("GSE")).toBe(true);
+    expect(isListingExchange("JSE")).toBe(false);
+    expect(currencyForExchange("GSE")).toBe("GHS");
     expect(currencyForExchange("BRVM")).toBe("XOF");
     expect(currencyForExchange("NGX")).toBe("NGN");
     expect(DEFAULT_EXCHANGE_CODE).toBe("BRVM");
-    expect(getExchange("GSE").live).toBe(false);
+    expect(getExchange("GSE").live).toBe(true);
     expect(getExchange("NGX").live).toBe(true);
   });
 
@@ -52,10 +54,11 @@ describe("périmètre et devises", () => {
     expect(portfolioCurrencyOf({ exchange: "NGX" })).toBe("NGN");
     expect(portfolioCurrencyOf({ exchange: "BRVM", currency: "NGN" })).toBe("NGN");
     expect(portfolioCurrencyOf({ exchange: null, currency: null })).toBe("XOF");
-    expect(portfolioCurrencyOf({ exchange: "GSE", currency: "GHS" })).toBe("XOF");
+    expect(portfolioCurrencyOf({ exchange: "GSE", currency: "GHS" })).toBe("GHS");
+    expect(portfolioCurrencyOf({ exchange: "JSE", currency: "ZAR" })).toBe("XOF");
     const split = splitByCurrency(["a", "b", "c"], (x) => (x === "b" ? "NGN" : "XOF"));
-    expect(split).toEqual({ XOF: ["a", "c"], NGN: ["b"] });
-    expect(Object.keys(split)).toEqual(["XOF", "NGN"]);
+    expect(split).toEqual({ XOF: ["a", "c"], NGN: ["b"], GHS: [] });
+    expect(Object.keys(split)).toEqual(["XOF", "NGN", "GHS"]);
   });
 
   it("BourseBot : libellé de devise", () => {
@@ -82,9 +85,9 @@ describe("routes et navigation", () => {
   it("menus", () => {
     expect([...BRVM_NAV_HREFS]).toEqual(["/marche", "/indices", "/screener", "/societes-cotees", "/calendrier-dividendes"]);
     expect([...BRVM_NAV_PREFIXES]).toEqual([...BRVM_NAV_HREFS, "/actions"]);
-    expect(liveSecondaryExchanges().map((e) => e.code)).toEqual(["NGX"]);
-    expect(comingSoonExchanges().map((e) => e.code)).toContain("GSE");
-    expect(parseComingSoonMarketSlug("gse")?.code).toBe("GSE");
+    expect(liveSecondaryExchanges().map((e) => e.code)).toEqual(["NGX", "GSE"]);
+    expect(comingSoonExchanges().map((e) => e.code)).not.toContain("GSE");
+    expect(parseComingSoonMarketSlug("gse")).toBeNull();
     expect(parseComingSoonMarketSlug("ngx")).toBeNull();
     expect(marketIndicesHref("BRVM")).toBe("/indices");
     expect(marketIndicesHref("NGX")).toBe("/marches/ngx/indices");
@@ -92,7 +95,10 @@ describe("routes et navigation", () => {
     expect(marketScreenerHref("NGX")).toBe("/marches/ngx/screener");
     expect(marketDividendsHref("NGX")).toBe("/marches/ngx/dividendes");
     expect(marketListedCompaniesHref("NGX")).toBe("/marches/ngx/societes");
-    for (const code of ["BRVM", "GSE", "JSE"] as const) {
+    expect(marketScreenerHref("GSE")).toBe("/marches/gse/screener");
+    expect(marketDividendsHref("GSE")).toBe("/marches/gse/dividendes");
+    expect(marketListedCompaniesHref("GSE")).toBe("/marches/gse/societes");
+    for (const code of ["BRVM", "JSE"] as const) {
       expect(marketScreenerHref(code)).toBeNull();
       expect(marketDividendsHref(code)).toBeNull();
       expect(marketListedCompaniesHref(code)).toBeNull();
@@ -124,7 +130,11 @@ describe("routes et navigation", () => {
     expect(chartStorageKey(undefined, "SNTS")).toBe("SNTS");
     expect(indexChartApiPath("NGX_ASI", "ngx", "1Y")).toBe("/api/charts/indices/NGX_ASI?range=1Y&interval=1D&exchange=NGX");
     expect(indexChartApiPath("BRVM_30", "BRVM", "1Y", "1W")).toBe("/api/charts/indices/BRVM_30?range=1Y&interval=1W&exchange=BRVM");
-    expect(indexChartApiPath("X", "GSE", "1Y")).toBe("/api/charts/indices/X?range=1Y&interval=1D");
+    expect(indexChartApiPath("GSE_CI", "GSE", "1Y")).toBe("/api/charts/indices/GSE_CI?range=1Y&interval=1D&exchange=GSE");
+    expect(indexChartApiPath("X", "JSE", "1Y")).toBe("/api/charts/indices/X?range=1Y&interval=1D");
+    expect(chartMarketConfig("GSE")).toMatchObject({ id: "GSE", currency: "GHS", priceDecimals: 2, accountTools: false });
+    expect(chartCatalogHref({ kind: "company", symbol: "mtngh", exchange: "GSE" })).toBe("/marches/gse/actions/MTNGH?tab=charts");
+    expect(chartCatalogHref({ kind: "index", symbol: "gse_ci", exchange: "GSE" })).toBe("/marches/gse/indices/GSE_CI?vue=graphe");
     expect(chartMarketConfig(undefined)).toMatchObject({ id: "BRVM", currency: "XOF", priceDecimals: 0 });
     expect(chartMarketConfig("NGX")).toMatchObject({ id: "NGX", currency: "NGN", priceDecimals: 2 });
     expect(chartCatalogHref({ kind: "company", symbol: "snts", exchange: "BRVM" })).toBe("/graphes?ticker=SNTS");
@@ -165,7 +175,8 @@ describe("séances, collier, fraîcheur", () => {
     expect(intradayMarkets("BRVM")).toEqual(["BRVM"]);
     expect(intradayMarkets("GSE")).toEqual(["BRVM"]);
     expect(parseQuoteMarket("ngx")).toBe("NGX");
-    expect(parseQuoteMarket("GSE")).toBeNull();
+    expect(parseQuoteMarket("GSE")).toBe("GSE");
+    expect(parseQuoteMarket("JSE")).toBeNull();
   });
 
   it("collier", () => {
@@ -177,7 +188,8 @@ describe("séances, collier, fraîcheur", () => {
   it("fraîcheur", () => {
     expect(freshnessExchangeOf("NGX")).toBe("NGX");
     expect(freshnessExchangeOf("ngx")).toBeNull();
-    expect(freshnessExchangeOf("GSE")).toBeNull();
+    expect(freshnessExchangeOf("GSE")).toBe("GSE");
+    expect(freshnessExchangeOf("JSE")).toBeNull();
     expect(isSessionOpen("NGX", at("2026-11-30T13:30:00Z"))).toBe(true);
     expect(isSessionOpen("NGX", at("2026-11-30T13:31:00Z"))).toBe(false);
     expect(isSessionOpen("BRVM", at("2026-11-30T15:30:00Z"))).toBe(true);
@@ -200,8 +212,9 @@ describe("caches et sources", () => {
     expect(trustedDocumentUrl("https://gse.com.gh/a.pdf", "NGX")).toBe(false);
   });
 
-  it("schéma de requête : la GSE est refusée", () => {
+  it("schéma de requête : places live seulement", () => {
     expect(newsListQuerySchema.safeParse({ exchange: "NGX" }).success).toBe(true);
-    expect(newsListQuerySchema.safeParse({ exchange: "GSE" }).success).toBe(false);
+    expect(newsListQuerySchema.safeParse({ exchange: "GSE" }).success).toBe(true);
+    expect(newsListQuerySchema.safeParse({ exchange: "JSE" }).success).toBe(false);
   });
 });

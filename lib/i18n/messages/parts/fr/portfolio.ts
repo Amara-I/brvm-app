@@ -64,7 +64,7 @@ export const portfolio = {
       explicit: "Taux choisi au profil.",
       derived: "Taux dérivé du profil (1 % à 2 %).",
     },
-    marketNames: { BRVM: "BRVM", NGX: "NGX" },
+    marketNames: { BRVM: "BRVM", NGX: "NGX", GSE: "GSE" },
     fields: {
       trend: "Tendance",
       vol: "Volatilité réalisée",

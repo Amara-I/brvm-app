@@ -11,14 +11,16 @@
 // - Idempotent : upsert (société, date, source) ; relancer ne duplique rien.
 //   La fenêtre lue (~5 séances) rattrape une séance manquée.
 // - Garde-fous de liquidité : cf. gse/session-quotes.ts et liquidity-meta.ts.
-// - La GSE reste cachée (`live: false`) : pas d'invalidation de cache public,
-//   pas d'évaluation d'alertes utilisateurs.
+// - GSE live (phase 2.1) : invalidation du cache public après écriture.
+//   Alertes utilisateurs : encore fermées (phase 5.x).
 //
 // Source : Ghana Stock Exchange (gse.com.gh) — à citer à l'affichage.
 
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { IngestionStatus } from "@prisma/client";
 import { refreshChartSeries } from "@/lib/charts/refresh-chart-series";
+import { revalidateMarketIndicesCache } from "@/lib/cache/market-cache";
+import { revalidateQuotesAfterWrite } from "@/lib/cache/revalidate-quotes";
 import { fetchEurCrossRate, upsertEurCrossRate, type EurCrossRate } from "@/lib/markets/fx";
 import { MARKET_REGISTRY } from "@/lib/markets/registry";
 import { prisma } from "@/lib/prisma";
@@ -283,6 +285,16 @@ export async function runGseDailyIngest(options: GseIngestOptions = {}): Promise
         },
       })
       .catch(() => undefined);
+  }
+
+  // GSE live (phase 2.1) : pages, listes et cours relus après chaque écriture (sans effet hors Next.js).
+  if (summary.quotes > 0 || summary.indices > 0) {
+    try {
+      revalidateQuotesAfterWrite({ markets: [MARKET] });
+      if (summary.indices > 0) revalidateMarketIndicesCache();
+    } catch (err) {
+      summary.errors.push(`invalidation du cache : ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   log(options, `fin mode=${mode} status=${summary.status} quotes=${summary.quotes} indices=${summary.indices} séance=${summary.latestSession ?? "-"}`);

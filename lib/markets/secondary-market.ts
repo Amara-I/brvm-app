@@ -123,3 +123,19 @@ const ON_DEMAND_REFRESH_SLUGS: ReadonlySet<string> = new Set(["ngx"]);
 export function supportsOnDemandRefresh(code: SecondaryMarketCode): boolean {
   return ON_DEMAND_REFRESH_SLUGS.has(MARKET_REGISTRY[code].routes.slug);
 }
+
+/**
+ * Espace de textes propre à une place live hors place primaire (`ngx`, `gse`),
+ * pour les clés communes rangées par place (`company.fundamental.{ns}.*`).
+ * Place primaire → null (textes communs).
+ */
+export function liveMarketCopyNamespace(code: LiveMarketCode): string | null {
+  return MARKET_REGISTRY[code].primary ? null : code.toLowerCase();
+}
+
+/** Suffixe de clé par devise (`NGN` → `Ngn`, `GHS` → `Ghs`) ; place primaire → null. */
+export function liveMarketCurrencyKeySuffix(code: LiveMarketCode): string | null {
+  if (MARKET_REGISTRY[code].primary) return null;
+  const currency = MARKET_REGISTRY[code].currency.code;
+  return currency.charAt(0) + currency.slice(1).toLowerCase();
+}

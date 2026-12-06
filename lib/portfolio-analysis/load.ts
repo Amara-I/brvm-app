@@ -72,7 +72,7 @@ export async function loadMarketContext(now = new Date()): Promise<MarketContext
     }),
   ]);
 
-  const series: MarketContext["series"] = { BRVM: [], NGX: [] };
+  const series: Required<MarketContext["series"]> = { BRVM: [], NGX: [], GSE: [] };
   const grouped = new Map<string, IndexSeries & { exchange: LiveMarketCode }>();
   for (const row of indexRows) {
     const day = asDay(row.date);
@@ -93,7 +93,7 @@ export async function loadMarketContext(now = new Date()): Promise<MarketContext
     series[bucket.exchange].push({ code: bucket.code, name: bucket.name, points: bucket.points });
   }
 
-  const breadth: MarketContext["breadth"] = { BRVM: [], NGX: [] };
+  const breadth: Required<MarketContext["breadth"]> = { BRVM: [], NGX: [], GSE: [] };
   for (const row of breadthRows) breadth[row.exchange].push(row.change);
 
   const macros = emptyMacroReadings();

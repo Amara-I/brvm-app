@@ -1,7 +1,7 @@
 // GET/POST /api/alerts — alertes de seuil de cours (compte connecté).
 
 import { LIVE_FIRST_ORDER, liveTickerWhere } from "@/lib/markets/company-lookup";
-import { LIVE_MARKET_CODES } from "@/lib/markets/registry";
+import { LIVE_MARKET_CODES, liveMarketsWith, marketSupports } from "@/lib/markets/registry";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { PriceAlertDirection, PriceAlertStatus } from "@prisma/client";
@@ -88,11 +88,13 @@ export async function POST(request: NextRequest) {
   const ticker = parsed.data.ticker.toUpperCase();
   // Clé (place, ticker) : place du client si fournie, sinon BRVM puis NGX. Les indices ne sont pas des sociétés.
   const company = await prisma.company.findFirst({
-    where: liveTickerWhere(ticker, parsed.data.exchange),
+    where: { ...liveTickerWhere(ticker, parsed.data.exchange), ...(parsed.data.exchange ? {} : { exchange: { in: liveMarketsWith("alerts") } }) },
     orderBy: LIVE_FIRST_ORDER,
     select: { id: true, ticker: true, exchange: true },
   });
   if (!company) return apiError(`Ticker inconnu : ${ticker}`, 404);
+  // Alertes : seulement les places qui les ouvrent (registre ; GSE : phase 5.x).
+  if (!marketSupports(company.exchange, "alerts")) return apiError("Alertes non disponibles sur cette place", 400);
 
   const created = await prisma.priceAlert.create({
     data: {

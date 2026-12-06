@@ -11,9 +11,8 @@
 //   garantit qu'il reste inclus dans `ExchangeCode`.
 // - `DbMarketCode` = valeurs de l'enum en base (0.2 : BRVM, NGX, GSE). Une
 //   valeur lue en base n'est exposable qu'après `isLiveMarketCode`.
-// - La GSE est déclarée mais `live: false` / `routable: false` : aucune page,
-//   aucun menu, aucune API ne l'expose tant que les phases 1.x → 2.x ne sont
-//   pas livrées. Depuis la 0.2 elle existe dans l'enum `exchange_code`.
+// - La GSE est `live: true` / `routable: true` depuis la phase 2.1 (pages,
+//   menus, API). Elle figure dans l'enum `exchange_code` depuis la 0.2.
 
 import type { DataSource, ExchangeCode } from "@prisma/client";
 
@@ -79,6 +78,8 @@ export interface MarketIndices {
    * capitalisation en GH₵ M) : jamais listées ni proposées comme indice.
    */
   readonly auxiliaryCodes?: readonly string[];
+  /** Série officielle de capitalisation totale, en millions de la devise (GSE_MCAP). */
+  readonly marketCapCode?: string;
 }
 
 /** Fonctionnalités ouvertes sur la place (pilotent menus, APIs, BourseBot). */
@@ -376,9 +377,26 @@ export const MARKET_REGISTRY = {
       dividends: "/marches/gse/dividendes",
       sheetPrefix: "/marches/gse/actions",
     },
-    indices: { headlineCode: "GSE_CI", headlineLabel: "GSE Composite", auxiliaryCodes: ["GSE_MCAP"] },
-    // Tout est fermé tant que les phases 1.x → 2.x ne sont pas livrées.
-    features: ALL_FEATURES_OFF,
+    indices: { headlineCode: "GSE_CI", headlineLabel: "GSE Composite", auxiliaryCodes: ["GSE_MCAP"], marketCapCode: "GSE_MCAP" },
+    // Phase 2.1 : mêmes écrans que la NGX (vue d'ensemble, indices, screener,
+    // sociétés, dividendes, fiche à 5 onglets, graphes). Portefeuille, alertes,
+    // BourseBot, export : phase 5.x.
+    features: {
+      ...ALL_FEATURES_OFF,
+      overview: true,
+      indices: true,
+      screener: true,
+      listedCompanies: true,
+      dividends: true,
+      companySheet: true,
+      scores: true,
+      signals: true,
+      valuation: true,
+      charts: true,
+      watchlist: true,
+      news: true,
+      documents: true,
+    },
     dataSources: { official: "GSE_OFFICIEL", documentHosts: ["gse.com.gh", "www.gse.com.gh"], crawlDelaySeconds: 2 },
     listingWatch: {
       autoCreate: true,
@@ -387,8 +405,8 @@ export const MARKET_REGISTRY = {
       minCoverageRatio: 0.8,
       officialListUrl: "https://gse.com.gh/listed-companies/",
     },
-    live: false,
-    routable: false,
+    live: true,
+    routable: true,
     primary: false,
   },
 } as const satisfies { readonly [K in MarketCode]: MarketDefinition & { readonly code: K } };
@@ -406,12 +424,12 @@ export type _LiveMarketsAreExchangeCodes = AssertSubset<LiveMarketCode, Exchange
 
 /**
  * Places présentes dans l'enum Postgres `exchange_code`, live ou non (phase 0.2 :
- * la GSE existe en base mais reste cachée). Lire une colonne `exchange` renvoie
- * un `DbMarketCode` ; seul un `LiveMarketCode` peut être exposé (pages, API, menus).
+ * BRVM, NGX, GSE). Lire une colonne `exchange` renvoie un `DbMarketCode` ; seul
+ * un `LiveMarketCode` peut être exposé (pages, API, menus).
  */
 export const DB_MARKET_CODES = ["BRVM", "NGX", "GSE"] as const satisfies readonly ExchangeCode[];
 export type DbMarketCode = (typeof DB_MARKET_CODES)[number];
-/** Place déclarée en base mais pas encore live (aujourd'hui : GSE). */
+/** Place déclarée en base mais pas encore live (aucune aujourd'hui). */
 export type HiddenDbMarketCode = Exclude<DbMarketCode, LiveMarketCode>;
 
 // Garde-fous : le tuple couvre tout l'enum Prisma, et chaque valeur de l'enum
@@ -439,7 +457,7 @@ export function isDbMarketCode(value: string | null | undefined): value is DbMar
 export const MARKET_CODES: readonly MarketCode[] = ["BRVM", "NGX", "GSE"];
 
 /** Places live, dans l'ordre d'affichage. Tuple littéral pour `z.enum`. */
-export const LIVE_MARKET_CODES = ["BRVM", "NGX"] as const satisfies readonly LiveMarketCode[];
+export const LIVE_MARKET_CODES = ["BRVM", "NGX", "GSE"] as const satisfies readonly LiveMarketCode[];
 
 // Contrôle inverse : chaque place live du registre figure dans le tuple.
 type _LiveTupleIsComplete = AssertSubset<LiveMarketCode, (typeof LIVE_MARKET_CODES)[number]>;

@@ -1,4 +1,4 @@
-import type { LiveMarketCode } from "@/lib/markets/registry";
+import { LIVE_MARKET_CODES, MARKET_REGISTRY, type LiveMarketCode } from "@/lib/markets/registry";
 /**
  * Situation de marché à partir de séries fournies.
  * Aucun chiffre n'est inventé : série absente → null / INCONNU / N/D.
@@ -259,10 +259,9 @@ export function applyMacro(regime: MarketRegime, policyRate: number | null, infl
   return { regime, note: "real_rate_mixed" };
 }
 
-const HEADLINE: Record<LiveMarketCode, string> = {
-  BRVM: "BRVM_COMPOSITE",
-  NGX: "NGX_ASI",
-};
+const HEADLINE: Record<LiveMarketCode, string> = Object.fromEntries(
+  LIVE_MARKET_CODES.map((code) => [code, MARKET_REGISTRY[code].indices.headlineCode]),
+) as Record<LiveMarketCode, string>;
 
 export function assessMarket(input: {
   market: LiveMarketCode;

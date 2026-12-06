@@ -11,6 +11,7 @@ import { mail } from "./parts/fr/mail";
 import { market } from "./parts/fr/market";
 import { notifications } from "./parts/fr/notifications";
 import { ngx } from "./parts/fr/ngx";
+import { gse } from "./parts/fr/gse";
 import { portfolio } from "./parts/fr/portfolio";
 import { screener } from "./parts/fr/screener";
 import { tools } from "./parts/fr/tools";
@@ -36,6 +37,7 @@ export const fr = {
   auth,
   notifications,
   ngx,
+  gse,
   scoreSignal,
   entitlements,
   boursebot,

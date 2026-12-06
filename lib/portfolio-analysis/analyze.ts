@@ -65,8 +65,9 @@ export interface AnalysisHoldingInput {
 }
 
 export interface MarketContext {
-  series: { BRVM: IndexSeries[]; NGX: IndexSeries[] };
-  breadth: { BRVM: Array<number | null>; NGX: Array<number | null> };
+  /** GSE : facultatif tant que le portefeuille GSE n'est pas ouvert (phase 5.x). */
+  series: { BRVM: IndexSeries[]; NGX: IndexSeries[]; GSE?: IndexSeries[] };
+  breadth: { BRVM: Array<number | null>; NGX: Array<number | null>; GSE?: Array<number | null> };
   /** Taux, inflation, change. Les cases sans série restent à value: null. */
   macros: MacroReading[];
   ngnPerEur: number | null;
@@ -313,6 +314,14 @@ export function analyzePortfolio(input: AnalysisInput): PortfolioAnalysis {
       breadthChanges: input.market.breadth.NGX,
       policyRate: macroValue(macros, "cbn_policy_rate"),
       inflation: macroValue(macros, "nigeria_inflation"),
+    }),
+    // Portefeuille GSE : phase 5.x (pas encore de taux directeur ni d'inflation suivis).
+    GSE: assessMarket({
+      market: "GSE",
+      series: input.market.series.GSE ?? [],
+      breadthChanges: input.market.breadth.GSE ?? [],
+      policyRate: null,
+      inflation: null,
     }),
   };
 
