@@ -19,6 +19,13 @@ export function formatMoney(value: number, currency: string, locale: Locale): st
     }).format(value);
     return `₦${body}`;
   }
+  if (code === "GHS") {
+    const body = new Intl.NumberFormat(intlLocale(locale), {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+    return locale === "en" ? `GH₵${body}` : `${body}\u00a0GH₵`;
+  }
   const body = new Intl.NumberFormat(intlLocale(locale), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,

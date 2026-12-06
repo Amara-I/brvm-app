@@ -2,13 +2,13 @@ export const charts = {
   meta: {
     title: "Charts — OuestBourse",
     description:
-      "Every OuestBourse chart: BRVM and NGX stocks and indices, indicators, and multi-symbol comparison.",
+      "Every OuestBourse chart: BRVM, NGX and GSE stocks and indices, indicators, and multi-symbol comparison.",
   },
   page: {
     kicker: "Technical analysis",
     title: "Charts",
-    lead: "Every chart on the platform — stocks and indices, BRVM and NGX. Newly listed names appear here automatically.",
-    workbenchLead: "BRVM and NGX stocks and indices — indicators, drawings, and comparison. Search for a name to display it.",
+    lead: "Every chart on the platform — stocks and indices, BRVM, NGX and GSE. Newly listed names appear here automatically.",
+    workbenchLead: "BRVM, NGX and GSE stocks and indices — indicators, drawings, and comparison. Search for a name to display it.",
     emptyTitle: "No charts available",
     emptyBody:
       "Charts will appear once price series are loaded. If a series is missing, the interface shows N/D.",

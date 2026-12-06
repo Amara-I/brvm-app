@@ -12,6 +12,9 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import type { TFunc } from "@/lib/i18n/create-i18n";
+import { liveMarketCopyNamespace } from "@/lib/markets/secondary-market";
+
+type MessagePath = Parameters<TFunc>[0];
 import type { FormatApi } from "@/lib/i18n/format";
 import { localizedTypeDef } from "@/lib/i18n/portfolio-type-copy";
 import { outlookSummary, outlookText, type OutlookItemType } from "@/lib/outlook/synthesis";
@@ -133,7 +136,8 @@ const NGX_COPY = new Set([
 type MarketCopyKey = typeof NGX_COPY extends Set<infer K> ? K : never;
 
 function marketCopy(t: TFunc, market: FundamentalMarket, key: MarketCopyKey, vars?: Record<string, string | number>): string {
-  return market === "NGX" ? t(`company.fundamental.ngx.${key}`, vars) : t(`company.fundamental.${key}`, vars);
+  const ns = liveMarketCopyNamespace(market);
+  return ns ? t(`company.fundamental.${ns}.${key}` as MessagePath, vars) : t(`company.fundamental.${key}`, vars);
 }
 
 /** Lien vers la fiche d'un pair, selon la place. */
@@ -202,7 +206,8 @@ export function FundamentalAnalysisBody({
   const { t, format, locale } = useI18n();
   const [open, setOpen] = useState<Partial<Record<FundamentalStepId, boolean>>>({});
   const nd = t("common.nd");
-  const bnUnit = market === "NGX" ? t("ngx.sheet.unitBn") : t("company.fundamental.field.bnUnit");
+  const copyNs = liveMarketCopyNamespace(market);
+  const bnUnit = copyNs ? t(`${copyNs}.sheet.unitBn` as MessagePath) : t("company.fundamental.field.bnUnit");
   const bn = (v: number | null) => (v == null ? nd : `${format.decimal(v, Math.abs(v) >= 100 ? 0 : 1)} ${bnUnit}`);
   const fcfa = (v: number | null) =>
     v == null ? nd : isPrimaryMarket(market) ? format.fcfa(v) : format.money(v, MARKET_REGISTRY[market].currency.code);
@@ -950,7 +955,9 @@ function ForwardValuationBlock({
       {forward.gordonSkipReason ? (
         <p className={styles.note}>{t(`company.fundamental.forward.gordonSkip.${forward.gordonSkipReason}`)}</p>
       ) : null}
-      {market === "NGX" ? <p className={styles.note}>{t("company.fundamental.forward.ngxCaution")}</p> : null}
+      {liveMarketCopyNamespace(market) ? (
+        <p className={styles.note}>{t(`company.fundamental.forward.${liveMarketCopyNamespace(market)}Caution` as MessagePath)}</p>
+      ) : null}
       <p className={styles.note}>{t("company.fundamental.forward.disclaimer")}</p>
     </div>
   );
@@ -1197,7 +1204,9 @@ function Sector({
         </>
       ) : null}
       <p className={styles.note}>{t("company.fundamental.sectorNote")}</p>
-      {market === "NGX" ? <p className={styles.note}>{t("company.fundamental.ngx.growthNote")}</p> : null}
+      {liveMarketCopyNamespace(market) ? (
+        <p className={styles.note}>{t(`company.fundamental.${liveMarketCopyNamespace(market)}.growthNote` as MessagePath)}</p>
+      ) : null}
     </>
   );
 }

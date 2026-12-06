@@ -125,6 +125,8 @@ async function ngxUniverse(): Promise<ScreenUniverse> {
 const UNIVERSE_LOADERS: Record<LiveMarketCode, () => Promise<ScreenUniverse>> = {
   BRVM: brvmUniverse,
   NGX: ngxUniverse,
+  // BourseBot GSE : phase 5.x (features.boursebot fermé) — univers vide.
+  GSE: async () => ({ exchange: "GSE", rows: [], asOf: null }),
 };
 
 async function screenUniverse(exchange: Exchange): Promise<ScreenUniverse> {

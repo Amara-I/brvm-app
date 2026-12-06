@@ -1,5 +1,6 @@
 // GET/POST /api/alert-rules — règles (variation jour / horizon / signal / indice).
 
+import { liveMarketsWith, marketSupports } from "@/lib/markets/registry";
 import { LIVE_FIRST_ORDER, liveTickerWhere, parseOptionalLiveExchange } from "@/lib/markets/company-lookup";
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -99,11 +100,13 @@ export async function POST(request: NextRequest) {
 
     const ticker = data.ticker.toUpperCase();
     const company = await prisma.company.findFirst({
-      where: liveTickerWhere(ticker, requestedExchange),
+      where: { ...liveTickerWhere(ticker, requestedExchange), ...(requestedExchange ? {} : { exchange: { in: liveMarketsWith("alerts") } }) },
       orderBy: LIVE_FIRST_ORDER,
       select: { id: true, ticker: true, exchange: true },
     });
     if (!company) return apiError(`Ticker inconnu : ${ticker}`, 404);
+    // Alertes : seulement les places qui les ouvrent (registre ; GSE : phase 5.x).
+    if (!marketSupports(company.exchange, "alerts")) return apiError("Alertes non disponibles sur cette place", 400);
 
     const params =
       data.kind === "DAILY_MOVE"

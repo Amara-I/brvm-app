@@ -1,4 +1,4 @@
-import { type LiveMarketCode, coerceLiveMarket, isPrimaryMarket, marketRoutes } from "@/lib/markets/registry";
+import { type LiveMarketCode, MARKET_REGISTRY, coerceLiveMarket, isPrimaryMarket, marketRoutes } from "@/lib/markets/registry";
 import {
   BRVM_DAILY_COLLAR_MAX_PCT,
   BRVM_DAILY_COLLAR_PCT,
@@ -158,9 +158,18 @@ export function fmtNgn(n: number): string {
   return `₦${n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-/** Montant dans la devise de la place : BRVM → « 1 234 FCFA », NGX → « ₦29,50 ». */
+/** Montant en cédi : « 12,50 GH₵ » (2 décimales, comme la fiche GSE). */
+export function fmtGhs(n: number): string {
+  if (!Number.isFinite(n)) return "N/D";
+  return `${n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u00a0GH₵`;
+}
+
+/** Montant dans la devise de la place : BRVM → « 1 234 FCFA », NGX → « ₦29,50 », GSE → « 12,50 GH₵ ». */
 export function fmtMoneyFor(exchange: AlertExchange | null | undefined, n: number): string {
-  return exchange === "NGX" ? fmtNgn(n) : fmtFcfa(n);
+  const currency = exchange ? MARKET_REGISTRY[exchange].currency.code : "XOF";
+  if (currency === "NGN") return fmtNgn(n);
+  if (currency === "GHS") return fmtGhs(n);
+  return fmtFcfa(n);
 }
 
 export function fmtSignedPct(n: number, digits = 1): string {

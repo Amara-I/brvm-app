@@ -95,15 +95,17 @@ export default async function SecondaryCompanyPage({ market, ticker }: { market:
               market={market}
             />
             <ListingLiquidityBadge liquidity={company.liquidity} />
-            <div style={{ marginTop: "0.6rem" }}>
-              <TickerAlertButton
-                isAuthenticated={Boolean(viewer.userId)}
-                ticker={company.ticker}
-                market={market}
-                lastClose={company.close}
-                loginCallbackPath={sheetHref}
-              />
-            </div>
+            {def.features.alerts ? (
+              <div style={{ marginTop: "0.6rem" }}>
+                <TickerAlertButton
+                  isAuthenticated={Boolean(viewer.userId)}
+                  ticker={company.ticker}
+                  market={market}
+                  lastClose={company.close}
+                  loginCallbackPath={sheetHref}
+                />
+              </div>
+            ) : null}
           </div>
           <div>
             <span className={styles.sub}>{t("ngx.company.indicative")}</span>

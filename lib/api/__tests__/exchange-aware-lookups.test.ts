@@ -54,7 +54,7 @@ describe("watchlist : clé (place, ticker)", () => {
     const res = await watch(post("/api/watchlist", { ticker: "snts" }));
     expect(res.status).toBe(200);
     expect(m.companyFindFirst).toHaveBeenCalledWith({
-      where: { ticker: "SNTS", exchange: { in: ["BRVM", "NGX"] } },
+      where: { ticker: "SNTS", exchange: { in: ["BRVM", "NGX", "GSE"] } },
       orderBy: { exchange: "asc" },
       select: { id: true, ticker: true },
     });
@@ -67,8 +67,14 @@ describe("watchlist : clé (place, ticker)", () => {
     expect(m.companyFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { ticker: "ETI", exchange: "NGX" } }));
   });
 
-  it("refuse la GSE tant qu'elle n'est pas live, sans lecture en base", async () => {
-    const res = await watch(post("/api/watchlist", { ticker: "ETI", exchange: "GSE" }));
+  it("avec place GSE (live) : seul l'ETI GSE est visé", async () => {
+    m.companyFindFirst.mockResolvedValue({ id: "c-gse-eti", ticker: "ETI" });
+    await watch(post("/api/watchlist", { ticker: "ETI", exchange: "GSE" }));
+    expect(m.companyFindFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { ticker: "ETI", exchange: "GSE" } }));
+  });
+
+  it("refuse une place inconnue, sans lecture en base", async () => {
+    const res = await watch(post("/api/watchlist", { ticker: "ETI", exchange: "JSE" }));
     expect(res.status).toBe(422);
     expect(m.companyFindFirst).not.toHaveBeenCalled();
   });

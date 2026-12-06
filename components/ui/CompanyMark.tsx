@@ -17,6 +17,8 @@ export function tickerMonogram(ticker: string): string {
 const LOGO_RESOLVERS: Record<LogoMarket, (ticker: string | null | undefined) => string | null> = {
   BRVM: brvmLogoSrc,
   NGX: ngxLogoSrc,
+  // Logos GSE : phase 3 (monogramme en attendant).
+  GSE: () => null,
 };
 
 /** Chemin du logo local, selon le marché. Sans marché, NGX puis BRVM. */

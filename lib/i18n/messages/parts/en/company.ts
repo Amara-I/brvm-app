@@ -398,6 +398,7 @@ export const company = {
     disclaimer:
       "⚠️ Projections are based on a linear regression of historical data. They are not guaranteed. Scenarios are ±15% around the central trend.",
     currencyNgn: "Amounts in naira (NGN).",
+    currencyGhs: "Amounts in cedis (GHS).",
   },
   comparison: {
     select: "Select up to 3 stocks to compare",
@@ -410,6 +411,7 @@ export const company = {
     indicator: "Indicator",
     price: "Current price (FCFA)",
     priceNgn: "Current price (NGN)",
+    priceGhs: "Current price (GHS)",
     score: "Score (/100)",
     signal: "Signal",
     perf5pct: "5-year perf. (%)",
@@ -422,11 +424,25 @@ export const company = {
     mktcap: "Market cap",
     mktcapValue: "{value} bn",
     mktcapValueNgn: "{value} bn ₦",
+    mktcapValueGhs: "{value} bn GH₵",
     perf5: "5-year perf.",
     divYield: "Div. yield",
     confidence: "Confidence",
   },
   fundamental: {
+    gse: {
+      intro:
+        "Eight readings, the same as on a BRVM sheet: each one sums up a verdict and figures, and opens for the detail. Amounts are in cedis (GH₵). What is not stored stays N/D.",
+      noEquity:
+        "P/B = market cap ÷ latest confirmed shareholders' equity (accounts filed with the GSE). Without confirmed equity, the method is not computed.",
+      accountsNote: "Accounts in billions of cedis (GH₵ bn), as stored. A missing value stays N/D.",
+      ratiosNote:
+        "P/E = market cap ÷ net income of the latest fiscal year; P/B = market cap ÷ confirmed equity; ROE and margin on the same year. Zero or missing → N/D.",
+      dividendNote: "Dividend per share in cedis (GH₵). The source is shown when it is known.",
+      outlookEmpty: "No outlook synthesis is loaded for this stock.",
+      illiquidLowValue: "Average value traded: GH₵{value} per session.",
+      growthNote: "Revenue growth compared with the sector: compound annual growth (CAGR) over published years, for the company and its peers alike.",
+    },
     ngx: {
       intro:
         "Eight readings, the same as on a BRVM sheet: each one sums up a verdict and figures, and opens for the detail. Amounts are in naira (₦). What is not stored stays N/D.",
@@ -578,6 +594,8 @@ export const company = {
       },
       disclaimer:
         "Indicative mechanical projection from published accounts. It is neither a price target nor investment advice.",
+      gseCaution:
+        "Ghanaian CAGRs can be heavily driven by inflation and cedi depreciation; growth capped at 15% remains a mechanical assumption, not a forecast.",
       ngxCaution:
         "Nigerian CAGRs can be heavily influenced by inflation and FX effects; growth capped at 15% remains a mechanical assumption, not a forecast.",
     },

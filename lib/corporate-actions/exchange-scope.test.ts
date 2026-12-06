@@ -26,9 +26,9 @@ beforeEach(() => {
 });
 
 describe("opérations sur titres par place", () => {
-  it("par défaut, seules les places live comptent (la GSE cachée est exclue)", async () => {
+  it("par défaut, toutes les places live comptent (GSE live depuis la phase 2.1)", async () => {
     const all = await actionsByTicker();
-    expect(all.get("ETI")?.map((a) => a.companyId)).toEqual(["ngx-eti"]);
+    expect(all.get("ETI")?.map((a) => a.companyId)).toEqual(["ngx-eti", "gse-eti"]);
   });
 
   it("une place explicite ne voit que ses opérations", async () => {
@@ -40,12 +40,14 @@ describe("opérations sur titres par place", () => {
   it("actionsForTicker : companyId d'abord, sinon (place, ticker)", async () => {
     expect((await actionsForTicker("ETI", "gse-eti")).map((a) => a.companyId)).toEqual(["gse-eti"]);
     expect((await actionsForTicker("ETI", undefined, "NGX")).map((a) => a.companyId)).toEqual(["ngx-eti"]);
-    expect((await actionsForTicker("eti")).map((a) => a.companyId)).toEqual(["ngx-eti"]);
+    expect((await actionsForTicker("ETI", undefined, "GSE")).map((a) => a.companyId)).toEqual(["gse-eti"]);
+    expect((await actionsForTicker("eti")).map((a) => a.companyId)).toEqual(["ngx-eti", "gse-eti"]);
   });
 
   it("une opération sans place reste BRVM (lignes historiques)", () => {
     expect(inExchangeScope({}, "BRVM")).toBe(true);
     expect(inExchangeScope({}, "NGX")).toBe(false);
-    expect(inExchangeScope({ exchange: "GSE" })).toBe(false);
+    expect(inExchangeScope({ exchange: "GSE" })).toBe(true);
+    expect(inExchangeScope({ exchange: "JSE" })).toBe(false);
   });
 });

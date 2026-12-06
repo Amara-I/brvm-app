@@ -1,5 +1,5 @@
 // Cliquet du registre des places : le nombre de places codées en dur
-// (« "BRVM" | "NGX" », `=== "NGX"`, `["BRVM", "NGX"]`…) ne doit plus monter.
+// (« "BRVM" | "NGX" », `=== "NGX"`, `=== "GSE"`, `["BRVM", "NGX"]`…) ne doit plus monter.
 // Pour une nouvelle logique par place, lire `lib/markets/registry.ts`.
 // Les occurrences restantes sont listées dans docs/markets-registry.md ;
 // quand une PR en retire, baisser MAX_HARDCODED_LINES.
@@ -10,10 +10,13 @@ import { describe, expect, it } from "vitest";
 const ROOT = path.resolve(__dirname, "../..");
 const SCAN = ["app", "components", "lib", "middleware.ts"];
 const EXCLUDE = new Set([path.join("lib", "markets", "registry.ts")]);
-const PATTERN = /"BRVM" \| "NGX"|\["BRVM", ?"NGX"\]|[!=]== "NGX"|[!=]== "BRVM"|"XOF" \| "NGN"/;
+const PATTERN = /"BRVM" \| "NGX"|\["BRVM", ?"NGX"\]|[!=]== "NGX"|[!=]== "BRVM"|[!=]== "GSE"|"XOF" \| "NGN"/;
 
-/** Plafond après la phase 0.3 (49 après la 0.2, 50 après la 0.1 ; 221 lignes dans 76 fichiers avant, hors scripts). */
-const MAX_HARDCODED_LINES = 36;
+/**
+ * Plafond après la bascule GSE 2.1 (motif étendu à `=== "GSE"`) : 25.
+ * 36 après la 0.3, 49 après la 0.2, 50 après la 0.1 ; 221 lignes dans 76 fichiers avant, hors scripts.
+ */
+const MAX_HARDCODED_LINES = 25;
 
 function walk(rel: string, out: string[]): void {
   const abs = path.join(ROOT, rel);

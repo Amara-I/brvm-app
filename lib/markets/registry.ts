@@ -79,6 +79,8 @@ export interface MarketIndices {
    * capitalisation en GH₵ M) : jamais listées ni proposées comme indice.
    */
   readonly auxiliaryCodes?: readonly string[];
+  /** Série officielle de capitalisation totale, en millions de la devise (GSE_MCAP). */
+  readonly marketCapCode?: string;
 }
 
 /** Fonctionnalités ouvertes sur la place (pilotent menus, APIs, BourseBot). */
@@ -376,9 +378,26 @@ export const MARKET_REGISTRY = {
       dividends: "/marches/gse/dividendes",
       sheetPrefix: "/marches/gse/actions",
     },
-    indices: { headlineCode: "GSE_CI", headlineLabel: "GSE Composite", auxiliaryCodes: ["GSE_MCAP"] },
-    // Tout est fermé tant que les phases 1.x → 2.x ne sont pas livrées.
-    features: ALL_FEATURES_OFF,
+    indices: { headlineCode: "GSE_CI", headlineLabel: "GSE Composite", auxiliaryCodes: ["GSE_MCAP"], marketCapCode: "GSE_MCAP" },
+    // Phase 2.1 : mêmes écrans que la NGX (vue d'ensemble, indices, screener,
+    // sociétés, dividendes, fiche à 5 onglets, graphes). Portefeuille, alertes,
+    // BourseBot, export : phase 5.x.
+    features: {
+      ...ALL_FEATURES_OFF,
+      overview: true,
+      indices: true,
+      screener: true,
+      listedCompanies: true,
+      dividends: true,
+      companySheet: true,
+      scores: true,
+      signals: true,
+      valuation: true,
+      charts: true,
+      watchlist: true,
+      news: true,
+      documents: true,
+    },
     dataSources: { official: "GSE_OFFICIEL", documentHosts: ["gse.com.gh", "www.gse.com.gh"], crawlDelaySeconds: 2 },
     listingWatch: {
       autoCreate: true,
@@ -387,8 +406,8 @@ export const MARKET_REGISTRY = {
       minCoverageRatio: 0.8,
       officialListUrl: "https://gse.com.gh/listed-companies/",
     },
-    live: false,
-    routable: false,
+    live: true,
+    routable: true,
     primary: false,
   },
 } as const satisfies { readonly [K in MarketCode]: MarketDefinition & { readonly code: K } };
@@ -439,7 +458,7 @@ export function isDbMarketCode(value: string | null | undefined): value is DbMar
 export const MARKET_CODES: readonly MarketCode[] = ["BRVM", "NGX", "GSE"];
 
 /** Places live, dans l'ordre d'affichage. Tuple littéral pour `z.enum`. */
-export const LIVE_MARKET_CODES = ["BRVM", "NGX"] as const satisfies readonly LiveMarketCode[];
+export const LIVE_MARKET_CODES = ["BRVM", "NGX", "GSE"] as const satisfies readonly LiveMarketCode[];
 
 // Contrôle inverse : chaque place live du registre figure dans le tuple.
 type _LiveTupleIsComplete = AssertSubset<LiveMarketCode, (typeof LIVE_MARKET_CODES)[number]>;

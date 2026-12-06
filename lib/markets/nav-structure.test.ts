@@ -77,10 +77,11 @@ describe("isGlobalNavPath", () => {
 describe("comingSoonExchanges", () => {
   it("liste les mêmes places « bientôt » que les pastilles du marché", () => {
     const codes = comingSoonExchanges().map((e) => e.code);
-    expect(codes).toEqual(["BVMAC", "NSE", "JSE", "GSE", "TSE"]);
+    expect(codes).toEqual(["BVMAC", "NSE", "JSE", "TSE"]);
+    expect(codes).not.toContain("GSE");
     expect(codes).not.toContain("BRVM");
     expect(codes).not.toContain("NGX");
-    expect(AFRICAN_EXCHANGES.filter((e) => e.live).map((e) => e.code)).toEqual(["BRVM", "NGX"]);
+    expect(AFRICAN_EXCHANGES.filter((e) => e.live).map((e) => e.code)).toEqual(["BRVM", "NGX", "GSE"]);
   });
 });
 
