@@ -11,9 +11,8 @@
 //   garantit qu'il reste inclus dans `ExchangeCode`.
 // - `DbMarketCode` = valeurs de l'enum en base (0.2 : BRVM, NGX, GSE). Une
 //   valeur lue en base n'est exposable qu'après `isLiveMarketCode`.
-// - La GSE est déclarée mais `live: false` / `routable: false` : aucune page,
-//   aucun menu, aucune API ne l'expose tant que les phases 1.x → 2.x ne sont
-//   pas livrées. Depuis la 0.2 elle existe dans l'enum `exchange_code`.
+// - La GSE est `live: true` / `routable: true` depuis la phase 2.1 (pages,
+//   menus, API). Elle figure dans l'enum `exchange_code` depuis la 0.2.
 
 import type { DataSource, ExchangeCode } from "@prisma/client";
 
@@ -425,12 +424,12 @@ export type _LiveMarketsAreExchangeCodes = AssertSubset<LiveMarketCode, Exchange
 
 /**
  * Places présentes dans l'enum Postgres `exchange_code`, live ou non (phase 0.2 :
- * la GSE existe en base mais reste cachée). Lire une colonne `exchange` renvoie
- * un `DbMarketCode` ; seul un `LiveMarketCode` peut être exposé (pages, API, menus).
+ * BRVM, NGX, GSE). Lire une colonne `exchange` renvoie un `DbMarketCode` ; seul
+ * un `LiveMarketCode` peut être exposé (pages, API, menus).
  */
 export const DB_MARKET_CODES = ["BRVM", "NGX", "GSE"] as const satisfies readonly ExchangeCode[];
 export type DbMarketCode = (typeof DB_MARKET_CODES)[number];
-/** Place déclarée en base mais pas encore live (aujourd'hui : GSE). */
+/** Place déclarée en base mais pas encore live (aucune aujourd'hui). */
 export type HiddenDbMarketCode = Exclude<DbMarketCode, LiveMarketCode>;
 
 // Garde-fous : le tuple couvre tout l'enum Prisma, et chaque valeur de l'enum

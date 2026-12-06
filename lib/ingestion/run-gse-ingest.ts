@@ -11,8 +11,8 @@
 // - Idempotent : upsert (société, date, source) ; relancer ne duplique rien.
 //   La fenêtre lue (~5 séances) rattrape une séance manquée.
 // - Garde-fous de liquidité : cf. gse/session-quotes.ts et liquidity-meta.ts.
-// - La GSE reste cachée (`live: false`) : pas d'invalidation de cache public,
-//   pas d'évaluation d'alertes utilisateurs.
+// - GSE live (phase 2.1) : invalidation du cache public après écriture.
+//   Alertes utilisateurs : encore fermées (phase 5.x).
 //
 // Source : Ghana Stock Exchange (gse.com.gh) — à citer à l'affichage.
 
