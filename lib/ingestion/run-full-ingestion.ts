@@ -43,6 +43,7 @@ import { ngxConnector } from "./connectors/ngx_connector";
 import { richbourseConnector } from "./connectors/richbourse_connector";
 import { sikafinanceConnector } from "./connectors/sikafinance_connector";
 import { runNgxDailyIngest } from "./run-ngx-ingest";
+import { runGseDailyIngest } from "./run-gse-ingest";
 import { syncBrvmListings } from "./run-brvm-listings";
 import { runWithFetchDeadline } from "./fetch-budget";
 import {
@@ -457,6 +458,20 @@ export async function runFullIngestion(options: RunFullIngestionOptions = {}): P
           incomplete = true;
           stoppedAt ??= "ngx";
         }
+      });
+    }
+
+    // GSE (phase 1.2), place cachée : désactivée par défaut (INGESTION_ENABLE_GSE).
+    // Plafond 20 s (3-4 requêtes à 2 s d'intervalle + écritures), saut si < 10 s restent.
+    if (!flags.gse) {
+      skip("gse", "INGESTION_ENABLE_GSE désactivé", false);
+    } else if (budget.remainingMs() < 10_000) {
+      skip("gse", "budget restant insuffisant", false);
+    } else {
+      const gseBudget = Math.min(20_000, Math.max(0, budget.remainingMs() - 1_000));
+      await timed("gse", async () => {
+        const gse = await runGseDailyIngest({ mode: "daily", budgetMs: gseBudget, logger });
+        logger(`[ingest] gse status=${gse.status} session=${gse.latestSession ?? "-"} quotes=${gse.quotes} noTrade=${gse.noTradeQuotes} indices=${gse.indices}`);
       });
     }
 

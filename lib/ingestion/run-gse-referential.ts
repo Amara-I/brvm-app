@@ -3,9 +3,9 @@
 // changements de symbole).
 //
 // La GSE reste cachée (`live: false` dans le registre) : aucune page, aucun
-// menu, aucune API ne lit ces lignes. Ce module n'est PAS branché sur le cron
-// en 1.1 ; la phase 1.2 l'appellera depuis `run-full-ingestion.ts` (même
-// cron, flag `INGESTION_ENABLE_GSE`) avant d'écrire les cours du jour.
+// menu, aucune API ne lit ces lignes. Depuis la 1.2, `runGseDailyIngest`
+// (run-gse-ingest.ts) l'appelle depuis le cron quotidien, derrière
+// `INGESTION_ENABLE_GSE`, avant d'écrire les cours du jour.
 //
 // Fiche de base = nom, secteur, pays GH, devise GHS, couleur, date de cotation,
 // `profileMeta` { source, legalName, board, instrumentType, listingStatus,
@@ -20,6 +20,7 @@ import { applyListingWatch, toKnownListing, type ListingEvent } from "./listings
 import { notifyListingEvents } from "./listings/notify";
 import { loadGseReferential } from "./gse/load";
 import type { GseSecurity } from "./gse/referential";
+import type { GseDailyRow } from "./gse/official-list";
 import { gseSectorSlug } from "./gse/sectors";
 import { colorForTicker } from "./ngx/names";
 
@@ -171,6 +172,8 @@ export interface GseReferentialOptions extends UpsertGseOptions {
   logger?: (msg: string) => void;
   /** Envoie les alertes au propriétaire (désactivé en dry-run). */
   notify?: boolean;
+  /** Lignes de la table 39 déjà lues par l'appelant (cron 1.2) : pas de seconde requête. */
+  daily?: GseDailyRow[];
 }
 
 /**
@@ -180,7 +183,7 @@ export interface GseReferentialOptions extends UpsertGseOptions {
 export async function runGseReferentialSync(options: GseReferentialOptions = {}): Promise<GseReferentialSummary> {
   const db = options.db ?? prisma;
   const log = (msg: string) => (options.logger ?? console.log)(`[gse] ${msg}`);
-  const loaded = await loadGseReferential();
+  const loaded = await loadGseReferential({ daily: options.daily });
   const summary: GseReferentialSummary = {
     status: "FAILED",
     session: loaded.session,

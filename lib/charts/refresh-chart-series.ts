@@ -2,7 +2,7 @@
 // Lecture graphes / sparklines : 1 ligne JSON au lieu de scanner price_history.
 
 import { onLiveExchanges } from "@/lib/markets/listing-scope";
-import type { LiveMarketCode } from "@/lib/markets/registry";
+import type { DbMarketCode, LiveMarketCode } from "@/lib/markets/registry";
 import { chartSeriesUniqueWhere, listingMapKey } from "@/lib/markets/company-lookup";
 import { Prisma } from "@prisma/client";
 import type { ExchangeCode, PrismaClient } from "@prisma/client";
@@ -28,8 +28,12 @@ import type { AdjustmentAction } from "../corporate-actions/types";
 export interface RefreshChartSeriesOptions {
   symbols?: string[];
   kinds?: ChartSeriesKindCode[];
-  /** Sans symboles explicites, seules les séries de cette place sont reconstruites (défaut BRVM). */
-  exchange?: LiveMarketCode;
+  /**
+   * Sans symboles explicites, seules les séries de cette place sont reconstruites
+   * (défaut BRVM). Une place cachée (GSE) peut être reconstruite : les lecteurs
+   * (API, catalogue, pages) sont bornés aux places live.
+   */
+  exchange?: DbMarketCode;
   timeBudgetMs?: number;
   /** Ne traite que les symboles strictement après celui-ci (reprise). */
   after?: string;
@@ -597,7 +601,8 @@ export async function refreshChartSeries(
 
   const exchangeScope = options.exchange ?? (only?.length ? undefined : "BRVM");
   const force = options.force === true;
-  const depthCheck = options.depthCheck ?? exchangeScope === "NGX";
+  // Places secondaires : historique chargé après coup (NGX, GSE 1.3).
+  const depthCheck = options.depthCheck ?? (exchangeScope != null && exchangeScope !== "BRVM");
 
   try {
     if (kinds.has("COMPANY")) {

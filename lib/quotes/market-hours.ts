@@ -5,7 +5,7 @@
 // 17:00 UTC apporte les clôtures officielles) : 5 min. Reste de la semaine : 30 min.
 // Week-end : aucun sondage (le marché est fermé), seul le retour sur l'onglet relit.
 
-import { MARKET_REGISTRY, PRIMARY_MARKET_CODE, liveMarketsWith, parseLiveMarket } from "@/lib/markets/registry";
+import { MARKET_REGISTRY, PRIMARY_MARKET_CODE, liveMarketsWith, parseLiveMarket, type MarketCode } from "@/lib/markets/registry";
 import type { QuoteMarket } from "./types";
 
 export const OPEN_POLL_MS = 60_000;
@@ -15,7 +15,7 @@ export const OFF_HOURS_POLL_MS = 30 * 60_000;
 export const FOCUS_MIN_GAP_MS = 30_000;
 
 /** Séances lues dans le registre des places. */
-function sessionUtc(market: QuoteMarket): { open: number; close: number } {
+function sessionUtc(market: MarketCode): { open: number; close: number } {
   const s = MARKET_REGISTRY[market].session;
   return { open: s.openUtcMin, close: s.closeUtcMin };
 }
@@ -24,7 +24,7 @@ const AFTER_CLOSE_END_UTC = 18 * 60 + 30;
 
 export type MarketPhase = "open" | "afterClose" | "offHours" | "weekend";
 
-export function marketPhase(market: QuoteMarket, now: Date = new Date()): MarketPhase {
+export function marketPhase(market: MarketCode, now: Date = new Date()): MarketPhase {
   const day = now.getUTCDay();
   if (day === 0 || day === 6) return "weekend";
   const minutes = now.getUTCHours() * 60 + now.getUTCMinutes();
@@ -64,8 +64,18 @@ export function intradayMarkets(raw: string | null | undefined): QuoteMarket[] {
   return [PRIMARY_MARKET_CODE];
 }
 
+/**
+ * Place cachée (GSE) demandée explicitement à l'ingestion intrajournalière :
+ * `market=GSE` ou `ALL`. Jamais exposée aux lecteurs ; interrupteur
+ * `INGESTION_ENABLE_GSE` vérifié par la route.
+ */
+export function intradayWantsGse(raw: string | null | undefined): boolean {
+  const v = String(raw ?? "").trim().toUpperCase();
+  return v === "GSE" || v === "ALL";
+}
+
 /** Ingestion intrajournalière utile : en séance, ou dans l'heure qui suit la clôture. */
-export function intradayWindowOpen(market: QuoteMarket, now: Date = new Date()): boolean {
+export function intradayWindowOpen(market: MarketCode, now: Date = new Date()): boolean {
   const phase = marketPhase(market, now);
   if (phase === "open") return true;
   if (phase !== "afterClose") return false;

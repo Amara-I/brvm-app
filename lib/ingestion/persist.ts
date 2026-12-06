@@ -25,7 +25,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { toPrismaDataSource } from "./prisma-mappers";
 import type { DiscrepancyReport, ReconciledIndex, ReconciledPrice } from "./reconciliation";
 import { canonicalRowsForPersist, canonicalSourceForDay, sourceOutranks } from "./reconciliation";
-import { filterCanonicalByCollar, getCollarConfig } from "./price-collar";
+import { filterCanonicalByCollar, type CollarConfig } from "./price-collar";
 import { priceDivisor } from "@/lib/corporate-actions/adjust";
 import { loadCorporateActions } from "@/lib/corporate-actions/load";
 import { isMissingDatabaseObject } from "../db/is-database-unavailable";
@@ -260,7 +260,7 @@ export async function persistPriceQuotes(
   companyIdByTicker: Map<string, string>,
   options?: {
     /** Défaut : collier BRVM ±7,5 %. La NGX passe `collarConfigForExchange("NGX")`. */
-    collar?: ReturnType<typeof getCollarConfig>;
+    collar?: CollarConfig;
     collarLabel?: string;
   }
 ): Promise<PersistPricesResult> {
@@ -885,6 +885,7 @@ export async function promotePriceDaysWithoutCanonical(db: PrismaClient, since: 
         CASE p."source"
           WHEN 'BRVM_OFFICIEL' THEN 0
           WHEN 'NGX_OFFICIEL' THEN 1
+          WHEN 'GSE_OFFICIEL' THEN 1
           WHEN 'SIKAFINANCE' THEN 2
           WHEN 'OUESTBOURSE' THEN 3
           WHEN 'RICHBOURSE' THEN 4
@@ -916,6 +917,7 @@ export async function promoteIndexDaysWithoutCanonical(db: PrismaClient, since: 
         CASE p."source"
           WHEN 'BRVM_OFFICIEL' THEN 0
           WHEN 'NGX_OFFICIEL' THEN 1
+          WHEN 'GSE_OFFICIEL' THEN 1
           WHEN 'SIKAFINANCE' THEN 2
           WHEN 'OUESTBOURSE' THEN 3
           WHEN 'RICHBOURSE' THEN 4
