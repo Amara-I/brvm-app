@@ -132,7 +132,6 @@ export function redactTechnical(analysis: TechnicalAnalysis): TechnicalAnalysis 
     barsUsed: 0,
     chartBars: [],
     zones: [],
-    gaps: [],
     scenarios: [],
     signal: { label: "CONSERVER", timingScore: 0, confidence: "Faible" },
   };

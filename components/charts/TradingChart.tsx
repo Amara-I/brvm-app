@@ -225,7 +225,7 @@ export interface TradingChartProps {
   onDrawingsChange?: (drawings: ChartDrawing[]) => void;
   /** Appelé après application d'un `seedDrawings` (pour libérer le seed côté parent). */
   onSeedConsumed?: () => void;
-  /** Niveaux techniques (supports, résistances, FVG). Absents = graphe inchangé. */
+  /** Niveaux techniques (supports, résistances). Absents = graphe inchangé. */
   levelLines?: ChartLevelLine[];
 }
 
