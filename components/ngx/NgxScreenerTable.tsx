@@ -5,7 +5,9 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useI18n } from "@/components/i18n/I18nProvider";
+import { useMarketI18n } from "@/components/markets/useMarketI18n";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import { secondarySheetHref, type SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import LockedTeaser from "@/components/entitlements/LockedTeaser";
 import CompanyMark from "@/components/ui/CompanyMark";
 import ChangeValue from "@/components/ui/ChangeValue";
@@ -44,13 +46,15 @@ export default function NgxScreenerTable({
   rows,
   policyLabels,
   gatedVisitor = false,
+  market = "NGX",
 }: {
   rows: NgxScreenerTableRow[];
   policyLabels: Record<PortfolioTypeId, string>;
   gatedVisitor?: boolean;
+  market?: SecondaryMarketCode;
 }) {
-  const { t, format } = useI18n();
-  const pageKey = "ouestbourse:ngx-screener";
+  const { t, format } = useMarketI18n(market);
+  const pageKey = `ouestbourse:${MARKET_REGISTRY[market].routes.slug}-screener`;
   const [active, setActive] = usePersistedState<ChipKey>(`${pageKey}:active`, "OVERALL");
   const [data, setData] = usePersistedState<DataFilter>(`${pageKey}:data`, "fundamentals");
   const [sector, setSector] = usePersistedState(`${pageKey}:sector`, "");
@@ -201,9 +205,9 @@ export default function NgxScreenerTable({
               filtered.map((r) => (
                 <tr key={r.ticker} data-mode={r.mode}>
                   <td>
-                    <Link href={`/marches/ngx/actions/${r.ticker}`} className={styles.tickerLink}>
+                    <Link href={secondarySheetHref(market, r.ticker)} className={styles.tickerLink}>
                       <span className="ob-ticker-with-mark">
-                        <CompanyMark ticker={r.ticker} name={r.name} size={24} market="NGX" />
+                        <CompanyMark ticker={r.ticker} name={r.name} size={24} market={market} />
                         <strong>{r.ticker}</strong>
                       </span>
                       <span className={styles.nameDim}> — {r.name}</span>

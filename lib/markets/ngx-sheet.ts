@@ -4,7 +4,9 @@
 
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { cachedLoader, NGX_MARKET_REVALIDATE_S, NGX_MARKET_TAG } from "@/lib/cache/market-cache";
+import { marketCachedLoader } from "@/lib/cache/market-cache";
+import { isIndexLevelInstrument } from "@/lib/markets/instrument-type";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { loadLatestCanonicalPrice } from "@/lib/db/latest-canonical";
 import {
   buildNgxSheet,
@@ -86,10 +88,13 @@ export interface NgxSheetData {
   comparison: NgxComparisonDataset;
 }
 
-/** Toutes les sociétés NGX actives avec leurs comptes, dividendes et dernier cours. */
-async function loadNgxUniverseUncached(): Promise<NgxUniverse> {
-  const universeRows = await prisma.company.findMany({
-    where: { exchange: "NGX", isActive: true },
+/**
+ * Toutes les sociétés actives de la place avec leurs comptes, dividendes et dernier cours.
+ * Les ETF (niveau indice) n'entrent pas dans l'univers : ni score, ni pairs, ni screener.
+ */
+async function loadNgxUniverseUncached(market: SecondaryMarketCode): Promise<NgxUniverse> {
+  const allRows = await prisma.company.findMany({
+    where: { exchange: market, isActive: true },
     select: {
       id: true,
       ticker: true,
@@ -126,6 +131,7 @@ async function loadNgxUniverseUncached(): Promise<NgxUniverse> {
     },
   });
 
+  const universeRows = allRows.filter((c) => !isIndexLevelInstrument(c.profileMeta));
   // Dernier cours canonique par PostgreSQL (LATERAL … LIMIT 1) : un `take` imbriqué
   // Prisma rapatriait tout l'historique de chaque société.
   const latest = await loadLatestCanonicalPrice(
@@ -147,6 +153,7 @@ async function loadNgxUniverseUncached(): Promise<NgxUniverse> {
       listedSince: isoDay(c.listedSince),
       profileMeta: c.profileMeta,
       close: close != null && close > 0 ? close : null,
+      exchange: market,
       ratios: c.financialRatios.map(toRatio),
       dividends: c.dividends.map(toDividend),
     };
@@ -159,21 +166,23 @@ export interface NgxUniverse {
   universe: CompanyInput[];
 }
 
-/** Univers NGX relu directement en base (sans cache), juste après une ingestion. */
-export const loadNgxUniverseFresh: () => Promise<NgxUniverse> = loadNgxUniverseUncached;
+/** Univers relu directement en base (sans cache), juste après une ingestion. */
+export function loadNgxUniverseFresh(market: SecondaryMarketCode = "NGX"): Promise<NgxUniverse> {
+  return loadNgxUniverseUncached(market);
+}
 
-/** Univers NGX (screener, fiches, vue d'ensemble), mis en cache 10 min et invalidé après chaque ingestion NGX. */
-export const loadNgxUniverse: () => Promise<NgxUniverse> = cachedLoader(
-  loadNgxUniverseUncached,
-  ["ngx-universe-v1"],
-  { revalidate: NGX_MARKET_REVALIDATE_S, tags: [NGX_MARKET_TAG] }
-);
+const loadUniverseCached = marketCachedLoader(loadNgxUniverseUncached, "ngx-universe-v2");
 
-export async function loadNgxSheet(ticker: string): Promise<NgxSheetData | null> {
-  const page = await loadNgxCompany(ticker);
-  if (!page) return null;
+/** Univers (screener, fiches, vue d'ensemble), mis en cache 10 min et invalidé après chaque ingestion de la place. */
+export function loadNgxUniverse(market: SecondaryMarketCode = "NGX"): Promise<NgxUniverse> {
+  return loadUniverseCached(market);
+}
 
-  const { rows: universeRows, universe } = await loadNgxUniverse();
+export async function loadNgxSheet(ticker: string, market: SecondaryMarketCode = "NGX"): Promise<NgxSheetData | null> {
+  const page = await loadNgxCompany(ticker, market);
+  if (!page || page.indexLevel) return null;
+
+  const { rows: universeRows, universe } = await loadNgxUniverse(market);
 
   const me = universe.find((c) => c.ticker === page.ticker);
   const meRow = universeRows.find((c) => c.ticker === page.ticker);
@@ -260,10 +269,11 @@ export async function loadNgxSheet(ticker: string): Promise<NgxSheetData | null>
     universeMetrics,
     today,
   });
-  const fundamental = buildNgxFundamentalAnalysis({ company: me, model, universe, universeMetrics, series, today, rawYearEndPrices });
-  const technical = ngxTechnicalAnalysis(series);
+  const fundamental = buildNgxFundamentalAnalysis({ market, company: me, model, universe, universeMetrics, series, today, rawYearEndPrices });
+  const technical = ngxTechnicalAnalysis(series, market);
   const yearPrices = yearEndPrices(series);
   const comparison = await loadNgxComparisonDataset({
+    market,
     company: me,
     universeMetrics,
     ownYearPrices: yearPrices,

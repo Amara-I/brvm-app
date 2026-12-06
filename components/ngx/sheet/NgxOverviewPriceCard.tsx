@@ -10,7 +10,9 @@ import { useEffect, useMemo } from "react";
 import OverviewPriceChart from "@/components/actions/OverviewPriceChart";
 import styles from "@/components/actions/CompanySheet.module.css";
 import { trackFeature } from "@/components/analytics/track-client";
-import { useI18n } from "@/components/i18n/I18nProvider";
+import { useMarketI18n } from "@/components/markets/useMarketI18n";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import LockedTeaser from "@/components/entitlements/LockedTeaser";
 import { isLockedChartRange } from "@/lib/entitlements/chart-cap";
 import { lastPointAsOf } from "@/lib/charts/chart-window";
@@ -34,15 +36,18 @@ export default function NgxOverviewPriceCard({
   series,
   sessionDate,
   gatedVisitor = false,
+  market = "NGX",
 }: {
   ticker: string;
   series: ChartClosePoint[];
   sessionDate: string | null;
   gatedVisitor?: boolean;
+  market?: SecondaryMarketCode;
 }) {
-  const { t, format, locale } = useI18n();
+  const { t, format, locale } = useMarketI18n(market);
+  const def = MARKET_REGISTRY[market];
   const nd = "N/D";
-  const [range, setRange] = usePersistedState<ChartRange>(`ouestbourse:ngx-sheet:${ticker}:range`, "1A");
+  const [range, setRange] = usePersistedState<ChartRange>(`ouestbourse:${def.routes.slug}-sheet:${ticker}:range`, "1A");
   useEffect(() => {
     if (gatedVisitor && isLockedChartRange(range)) setRange("1A");
   }, [gatedVisitor, range, setRange]);
@@ -95,7 +100,7 @@ export default function NgxOverviewPriceCard({
             aria-live="polite"
             title={
               rangeChange
-                ? `${rangeChangeLabel} · ${rangeChange.abs > 0 ? "+" : ""}${fmtNum(rangeChange.abs)} ₦`
+                ? `${rangeChangeLabel} · ${rangeChange.abs > 0 ? "+" : ""}${fmtNum(rangeChange.abs)} ${def.currency.symbol}`
                 : t("company.chart.rangeChangeNd")
             }
           >
@@ -154,7 +159,7 @@ export default function NgxOverviewPriceCard({
         defaultUp={up}
         nd={nd}
         emptyLabel={t("company.chart.insufficient")}
-        currency="₦"
+        currency={def.currency.symbol}
       />
     </section>
   );

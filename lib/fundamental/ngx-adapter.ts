@@ -9,6 +9,8 @@ import { cleanNgxName, ngxSectorGroup } from "@/lib/ngx/sectors";
 import { returnOnEquityPercent } from "@/lib/ngx/valuation";
 import { ngnPerReportingUnit, parseNgxProfileMeta, type NgxFinancialYear } from "@/lib/ngx/fundamentals";
 import type { AnnualRatioPoint } from "./ratio-history";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import {
   buildBrvmFundamentalAnalysis,
   type BrvmFundamentalAnalysis,
@@ -42,7 +44,7 @@ export function ngxPeerSnapshot(c: CompanyInput, m: CompanyMetrics): BrvmPeerSna
   return {
     ticker: c.ticker,
     name: cleanNgxName(c.name),
-    sector: ngxSectorGroup(c.ticker, c.sectorSlug || c.sectorName),
+    sector: ngxSectorGroup(c.ticker, c.sectorSlug || c.sectorName, c.exchange),
     // 0 = non publié (convention de l'analyse partagée).
     per: finite(m.per) ? m.per : 0,
     mktcap: finite(m.marketCapBn) ? m.marketCapBn : 0,
@@ -56,6 +58,8 @@ export function ngxPeerSnapshot(c: CompanyInput, m: CompanyMetrics): BrvmPeerSna
 }
 
 export interface NgxFundamentalArgs {
+  /** Place secondaire (devise, seuils de liquidité, pays) ; NGX par défaut. */
+  market?: SecondaryMarketCode;
   company: CompanyInput;
   model: NgxSheetModel;
   universe: readonly CompanyInput[];
@@ -149,7 +153,7 @@ export function ngxFundamentalInput(args: NgxFundamentalArgs): BrvmFundamentalIn
     fcf: fcfLatestNgn?.value ?? null,
     fcfYear: fcfLatestNgn?.year ?? null,
     ratioHistory,
-    country: "Nigeria",
+    country: MARKET_REGISTRY[args.market ?? "NGX"].region,
     floatPercent: profile?.freeFloatPercent ?? null,
     industry: null,
     income: years.map((y) => ({
@@ -172,7 +176,7 @@ export function ngxFundamentalInput(args: NgxFundamentalArgs): BrvmFundamentalIn
     outlook: model.outlook.synthesis,
     universe,
     today,
-    market: "NGX",
+    market: args.market ?? "NGX",
     growthMeasure: "cagr",
   };
 }

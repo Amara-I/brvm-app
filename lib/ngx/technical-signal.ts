@@ -10,6 +10,13 @@ import type { TradeSignal } from "@/lib/calc/calc-metrics";
 import { analyzePriceHistoryCached } from "@/lib/technical-analysis/cache";
 import type { CloseInput, ConfidenceLevel, TechnicalAnalysis } from "@/lib/technical-analysis/types";
 import { signalOf } from "@/lib/calc/calc-metrics";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
+import type { PriceCurrency } from "@/lib/technical-analysis/level-label";
+
+function currencyOf(market: SecondaryMarketCode): PriceCurrency {
+  return MARKET_REGISTRY[market].currency.code as PriceCurrency;
+}
 
 export const NGX_SIGNAL_WINDOW_DAYS = 365 + CHART_CACHE_LOOKBACK_PAD_DAYS;
 
@@ -40,16 +47,19 @@ export function ngxSignalWindow(points: readonly CloseInput[]): CloseInput[] {
   return sorted.filter((p) => p.time >= iso);
 }
 
-/** Analyse technique NGX (₦) sur la fenêtre partagée. */
-export function ngxTechnicalAnalysis(points: readonly CloseInput[]): TechnicalAnalysis {
-  return analyzePriceHistoryCached(ngxSignalWindow(points), { currency: "NGN" });
+/** Analyse technique (devise de la place : ₦, GH₵…) sur la fenêtre partagée. */
+export function ngxTechnicalAnalysis(points: readonly CloseInput[], market: SecondaryMarketCode = "NGX"): TechnicalAnalysis {
+  return analyzePriceHistoryCached(ngxSignalWindow(points), { currency: currencyOf(market) });
 }
 
 /** Signal technique NGX. null si aucune clôture : N/D, rien n'est inventé. */
-export function ngxTechnicalSignal(points: readonly CloseInput[] | null | undefined): NgxTechnicalSignal | null {
+export function ngxTechnicalSignal(
+  points: readonly CloseInput[] | null | undefined,
+  market: SecondaryMarketCode = "NGX",
+): NgxTechnicalSignal | null {
   const window = ngxSignalWindow(points ?? []);
   if (window.length === 0) return null;
-  const analysis = analyzePriceHistoryCached(window, { currency: "NGN" });
+  const analysis = analyzePriceHistoryCached(window, { currency: currencyOf(market) });
   return {
     signal: signalOf(analysis.signal.label),
     confidence: analysis.signal.confidence,

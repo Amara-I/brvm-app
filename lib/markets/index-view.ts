@@ -1,6 +1,7 @@
 // Types + helpers purs pour listes / composition d'indices (sans Prisma / React).
 
 import { dataSourceLabel } from "@/lib/api/data-source-label";
+import { MARKET_CODES, MARKET_REGISTRY } from "@/lib/markets/registry";
 import { BRVM_30_AVIS_191_2026 } from "@/lib/ingestion/brvm-index-composition";
 import {
   INDEX_FAMILY_LABELS,
@@ -101,12 +102,16 @@ export function compositionNote(
   return "Composition officielle non disponible en base.";
 }
 
+/** Indices phares (BRVM Composite, NGX ASI, GSE-CI…) : toujours en tête de leur famille. */
+const HEADLINE_INDEX_CODES: ReadonlySet<string> = new Set(MARKET_CODES.map((code) => MARKET_REGISTRY[code].indices.headlineCode));
+
 export function sortIndexItems(items: MarketIndexListItem[]): MarketIndexListItem[] {
   return [...items].sort((a, b) => {
     const fam = familySortRank(a.family) - familySortRank(b.family);
     if (fam !== 0) return fam;
-    if (a.code === "BRVM_COMPOSITE") return -1;
-    if (b.code === "BRVM_COMPOSITE") return 1;
+    const ha = HEADLINE_INDEX_CODES.has(a.code);
+    const hb = HEADLINE_INDEX_CODES.has(b.code);
+    if (ha !== hb) return ha ? -1 : 1;
     if (a.code === "BRVM_30") return -1;
     if (b.code === "BRVM_30") return 1;
     return a.name.localeCompare(b.name, "fr");

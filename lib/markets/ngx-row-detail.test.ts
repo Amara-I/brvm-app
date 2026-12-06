@@ -14,7 +14,7 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/corporate-actions/load", () => ({ actionsByTicker: async () => new Map() }));
 vi.mock("@/lib/markets/fx", async (orig) => ({
   ...(await orig<typeof import("@/lib/markets/fx")>()),
-  latestEurNgnRate: async () => ({ date: "2026-11-13", ngnPerEur: 1700, source: "test" }),
+  latestEurCrossRate: async () => ({ date: "2026-11-13", currency: "NGN", perEur: 1700, source: "test" }),
 }));
 const universe = [
   fixtureCompany("AAA", 120, { netIncome: [30, 40, 50, 60, 70], revenue: [200, 230, 260, 300, 340], equity: 400, dps: [2, 2.5, 3], sector: "CONSUMER GOODS" }),

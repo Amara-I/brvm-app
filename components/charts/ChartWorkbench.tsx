@@ -2,7 +2,7 @@
 
 // Workbench graphique OuestBourse — /graphes.
 
-import { type LiveMarketCode, coerceLiveMarket } from "@/lib/markets/registry";
+import { type LiveMarketCode, coerceLiveMarket, isPrimaryMarket } from "@/lib/markets/registry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -333,7 +333,8 @@ export default function ChartWorkbench({
     ? coerceLiveMarket(activeItem?.exchange)
     : market;
   const marketCfg = chartMarketConfig(activeExchange);
-  const isNgx = activeExchange === "NGX";
+  /** Place secondaire (NGX, GSE…) : même rendu que l'historique NGX. */
+  const isNgx = !isPrimaryMarket(activeExchange);
   const isIndex = activeKind === "index";
   const priceDecimals = isIndex ? 2 : marketCfg.priceDecimals;
   const isNgxIndex = isNgx && isIndex;
@@ -345,7 +346,7 @@ export default function ChartWorkbench({
     ? `${activeExchange}:index:${ticker}`
     : chartStorageKey(activeExchange, ticker);
   const accountCallbackPath = isNgx
-    ? ngxSymbolHref(ticker, isIndex ? "index" : "company")
+    ? ngxSymbolHref(ticker, isIndex ? "index" : "company", activeExchange)
     : embedded
       ? `/actions/${ticker}`
       : chartWorkbenchHref({
@@ -356,12 +357,14 @@ export default function ChartWorkbench({
 
   const pathFor = (item: ChartUniverseItem | undefined, symbol: string, viewRange: string, viewInterval: string) => {
     if (!mixedMarkets) {
-      return isNgx ? ngxChartApiPath(symbol, viewRange, viewInterval) : companyChartApiPath(symbol, viewRange, viewInterval);
+      return isNgx
+        ? ngxChartApiPath(symbol, viewRange, viewInterval, activeExchange)
+        : companyChartApiPath(symbol, viewRange, viewInterval);
     }
     const kind = item?.kind ?? "company";
     const exchange = item?.exchange ?? "BRVM";
     if (kind === "index") return indexChartApiPath(symbol, exchange, viewRange, viewInterval);
-    if (exchange === "NGX") return ngxChartApiPath(symbol, viewRange, viewInterval);
+    if (!isPrimaryMarket(coerceLiveMarket(exchange))) return ngxChartApiPath(symbol, viewRange, viewInterval, exchange);
     return companyChartApiPath(symbol, viewRange, viewInterval);
   };
   const [query, setQuery] = useState("");
@@ -674,7 +677,7 @@ export default function ChartWorkbench({
     }
     if (isNgx) {
       const kind = target?.kind ?? "company";
-      router.push(ngxSymbolHref(next, kind));
+      router.push(ngxSymbolHref(next, kind, activeExchange));
       return;
     }
     if (embedded) {
@@ -894,7 +897,7 @@ export default function ChartWorkbench({
   const intervalLabel = t(`charts.intervals.${interval}.label`);
   const visibleRangeLabel = t(`charts.ranges.${range}`);
   const changeLabel = t("charts.metrics.rangeChange", { range: visibleRangeLabel });
-  const changeAbs = windowChangeAbs(windowChange?.abs, locale, format, isNgx);
+  const changeAbs = windowChangeAbs(windowChange?.abs, locale, format, isNgx ? marketCfg.currency : false);
   const changePct = windowChangePercent(windowChange?.percent, locale, format);
   const changeTitle = windowChange
     ? `${changeAbs} · ${locale === "fr" ? range : visibleRangeLabel}${
@@ -977,7 +980,7 @@ export default function ChartWorkbench({
                 ticker={payload.ticker}
                 name={payload.name}
                 size={28}
-                market={isNgx ? "NGX" : "BRVM"}
+                market={activeExchange}
               />
             ) : (
               payload?.ticker?.slice(0, 1) ?? "·"
@@ -1031,7 +1034,7 @@ export default function ChartWorkbench({
                         key={u.ticker}
                         item={u}
                         active={u.ticker === ticker}
-                        market={isNgx ? "NGX" : "BRVM"}
+                        market={activeExchange}
                         onSelect={() => selectTicker(u.ticker, u)}
                       />
                     ))

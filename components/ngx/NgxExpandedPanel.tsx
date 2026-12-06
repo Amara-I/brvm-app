@@ -1,6 +1,6 @@
 "use client";
 
-// Ligne dépliée de la vue d'ensemble NGX : même contenu et même mise en page que la ligne
+// Ligne dépliée de la vue d'ensemble d'une place secondaire (NGX, GSE…) : même contenu et même mise en page que la ligne
 // dépliée BRVM (components/marche/MarketBoardClient.tsx → ExpandedPanel) — synthèse du signal,
 // synthèse du risque, cartes clés, piliers de risque, raisons du signal, liens.
 // Les chiffres de la ligne (cours, cap., note, signal) s'affichent tout de suite ; le détail
@@ -14,7 +14,9 @@ import SignalBadge from "@/components/ui/SignalBadge";
 import ScoreBadge from "@/components/ui/ScoreBadge";
 import ConfidenceDot from "@/components/ui/ConfidenceDot";
 import EducationTermLink from "@/components/education/EducationTermLink";
-import { useI18n } from "@/components/i18n/I18nProvider";
+import { useMarketI18n } from "@/components/markets/useMarketI18n";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import { secondarySheetHref, type SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { displayPillarNote, displayRiskSummary } from "@/components/marche/market-copy";
 import styles from "@/components/marche/MarketBoard.module.css";
 import { educationSlugForAnalysisLabel, educationSlugForRiskPillar } from "@/lib/education/analysis-terms";
@@ -35,17 +37,17 @@ const memo = new Map<string, NgxRowDetail>();
 const inflight = new Map<string, Promise<NgxRowDetail | null>>();
 
 /** Clé de cache : le ticker + le dernier cours, pour relire après une nouvelle séance. */
-function memoKey(row: NgxBoardRow): string {
-  return `${row.ticker}|${row.close ?? ""}`;
+function memoKey(row: NgxBoardRow, market: SecondaryMarketCode): string {
+  return `${market}:${row.ticker}|${row.close ?? ""}`;
 }
 
-export function fetchNgxRowDetail(row: NgxBoardRow): Promise<NgxRowDetail | null> {
-  const key = memoKey(row);
+export function fetchNgxRowDetail(row: NgxBoardRow, market: SecondaryMarketCode = "NGX"): Promise<NgxRowDetail | null> {
+  const key = memoKey(row, market);
   const hit = memo.get(key);
   if (hit) return Promise.resolve(hit);
   const running = inflight.get(key);
   if (running) return running;
-  const p = fetch(`/api/market/ngx-row/${encodeURIComponent(row.ticker)}`)
+  const p = fetch(`/api/market/ngx-row/${encodeURIComponent(row.ticker)}?exchange=${encodeURIComponent(market)}`)
     .then((res) => res.json())
     .then((json) => {
       if (json?.ok && json.data) {
@@ -66,23 +68,24 @@ function AnalysisLabel({ french, text }: { french: string; text: string }) {
   return <EducationTermLink slug={slug}>{text}</EducationTermLink>;
 }
 
-export default function NgxExpandedPanel({ row }: { row: NgxBoardRow }) {
-  const { t, format, labels, locale } = useI18n();
+export default function NgxExpandedPanel({ row, market = "NGX" }: { row: NgxBoardRow; market?: SecondaryMarketCode }) {
+  const { t, format, labels, locale } = useMarketI18n(market);
+  const def = MARKET_REGISTRY[market];
   const router = useRouter();
   const [state, setState] = useState<DetailState>(() => {
-    const hit = memo.get(memoKey(row));
+    const hit = memo.get(memoKey(row, market));
     return hit ? { status: "ready", data: hit } : { status: "loading" };
   });
 
   useEffect(() => {
     let alive = true;
-    const hit = memo.get(memoKey(row));
+    const hit = memo.get(memoKey(row, market));
     if (hit) {
       setState({ status: "ready", data: hit });
       return;
     }
     setState({ status: "loading" });
-    fetchNgxRowDetail(row).then((data) => {
+    fetchNgxRowDetail(row, market).then((data) => {
       if (!alive) return;
       setState(data ? { status: "ready", data } : { status: "error" });
     });
@@ -90,7 +93,7 @@ export default function NgxExpandedPanel({ row }: { row: NgxBoardRow }) {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row.ticker, row.close]);
+  }, [row.ticker, row.close, market]);
 
   // Le tableau défile horizontalement (11 colonnes) : le détail reste calé sur la largeur visible
   // du cadre de défilement (collé à gauche), pour être lisible sans défilement horizontal sur mobile.
@@ -113,7 +116,7 @@ export default function NgxExpandedPanel({ row }: { row: NgxBoardRow }) {
   const wait = "…";
   const pick = (fn: (x: NgxRowDetail) => string): string => (d ? fn(d) : pending ? wait : nd);
 
-  const naira = (v: number | null) => (v == null ? nd : format.money(v, "NGN"));
+  const naira = (v: number | null) => (v == null ? nd : format.money(v, def.currency.code));
   const signedPct = (v: number | null, digits = 1) =>
     v == null ? nd : `${v >= 0 ? "+" : ""}${format.decimal(v, digits)} %`;
   const tone = (v: number | null | undefined) => (v == null ? C.textDim : v >= 0 ? C.green : C.red);
@@ -142,7 +145,7 @@ export default function NgxExpandedPanel({ row }: { row: NgxBoardRow }) {
       text: t("market.cards.mktCap"),
       value:
         row.marketCapBn != null && row.marketCapBn > 0
-          ? t("market.capCurrency", { amount: format.number(row.marketCapBn), currency: "₦" })
+          ? t("market.capCurrency", { amount: format.number(row.marketCapBn), currency: def.currency.symbol })
           : nd,
       color: C.gold,
     },
@@ -182,7 +185,7 @@ export default function NgxExpandedPanel({ row }: { row: NgxBoardRow }) {
       text: t("market.cards.divYield"),
       value: pick((x) => (x.yieldPercent == null ? nd : `${format.decimal(x.yieldPercent, 2)} %`)),
       color: C.teal,
-      title: d?.dps != null ? `${format.money(d.dps, "NGN")}${d.dpsYear ? ` (${d.dpsYear})` : ""}` : undefined,
+      title: d?.dps != null ? `${format.money(d.dps, def.currency.code)}${d.dpsYear ? ` (${d.dpsYear})` : ""}` : undefined,
     },
     {
       key: "per",
@@ -219,7 +222,7 @@ export default function NgxExpandedPanel({ row }: { row: NgxBoardRow }) {
       label: "Plus bas / haut 52 sem.",
       text: t("ngx.market.detail.range52"),
       value: pick((x) =>
-        x.low52 == null || x.high52 == null ? nd : `${format.decimal(x.low52, 2)} – ${format.decimal(x.high52, 2)} ₦`,
+        x.low52 == null || x.high52 == null ? nd : `${format.decimal(x.low52, 2)} – ${format.decimal(x.high52, 2)} ${def.currency.symbol}`,
       ),
     },
     {
@@ -269,8 +272,8 @@ export default function NgxExpandedPanel({ row }: { row: NgxBoardRow }) {
     { key: "mode", label: "Base de la note", text: t("ngx.market.scoreBasis"), value: modeText(row.scoreMode) },
   ];
 
-  const sheetHref = `/marches/ngx/actions/${row.ticker}`;
-  const chartHref = `/marches/ngx/actions/${row.ticker}?tab=charts`;
+  const sheetHref = secondarySheetHref(market, row.ticker);
+  const chartHref = `${sheetHref}?tab=charts`;
 
   return (
     <div
@@ -367,7 +370,7 @@ export default function NgxExpandedPanel({ row }: { row: NgxBoardRow }) {
         <Link href={chartHref} className={styles.secondaryBtn} onClick={() => trackFeature("marche", "ngx_chart_analysis")}>
           {t("market.board.chartAnalysis")}
         </Link>
-        <Link href="/marches/ngx/screener" className={styles.secondaryBtn}>
+        <Link href={def.routes.screener} className={styles.secondaryBtn}>
           {t("ngx.screener.link")}
         </Link>
       </div>

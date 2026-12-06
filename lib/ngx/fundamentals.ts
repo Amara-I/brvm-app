@@ -118,7 +118,7 @@ export function parseNgxProfileMeta(meta: unknown): NgxProfileFundamentals {
   };
   const root = record(meta);
   const f = record(root?.ngxFundamentals);
-  if (!f) return empty;
+  if (!f) return { ...empty, sharesOutstanding: listedIssuedShares(root) };
 
   const sharesRaw = record(f.sharesOutstanding);
   const sharesValue = num(sharesRaw?.value);
@@ -168,6 +168,19 @@ export function parseNgxProfileMeta(meta: unknown): NgxProfileFundamentals {
   const fxRate = positive(fxRaw?.ngnPerUsd);
   const fx = fxRaw && fxRate != null ? { ngnPerUsd: fxRate, asOf: str(fxRaw.asOf), sourceUrl: safeUrl(fxRaw.sourceUrl) } : null;
   return { sharesOutstanding, years, profile, reportingCurrency, fx: fx ?? undefined };
+}
+
+/**
+ * Titres émis publiés par la liste officielle d'une autre place (GSE :
+ * `profileMeta.issuedShares`), sans comptes structurés. Garde-fou : une valeur
+ * sous 100 000 titres est écartée (unité douteuse, ex. publiée en milliers) → N/D.
+ */
+const MIN_PLAUSIBLE_ISSUED_SHARES = 100_000;
+
+function listedIssuedShares(root: Record<string, unknown> | null): NgxProfileFundamentals["sharesOutstanding"] {
+  const value = num(root?.issuedShares);
+  if (value == null || !(value >= MIN_PLAUSIBLE_ISSUED_SHARES)) return null;
+  return { value, asOf: null, sourceUrl: null };
 }
 
 function positive(value: unknown): number | null {

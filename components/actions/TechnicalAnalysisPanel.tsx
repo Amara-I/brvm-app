@@ -16,6 +16,7 @@ import {
   formatPrice,
   formatPriceNumber,
   formatPriceRange,
+  pricePrefixSymbol,
   hasDecimals,
   rewardRiskSentence,
   type PriceCurrency,
@@ -281,14 +282,14 @@ export default function TechnicalAnalysisPanel({
     return [...list.filter((item) => item.top), ...list.filter((item) => !item.top)];
   }, [analysis, t, topIndex]);
   const tagValue = useCallback(
-    (value: number) => (currency === "NGN" ? formatPrice(value, currency, lang) : formatPriceNumber(value, currency, lang)),
+    (value: number) => (pricePrefixSymbol(currency) ? formatPrice(value, currency, lang) : formatPriceNumber(value, currency, lang)),
     [currency, lang]
   );
   const tagRange = useCallback(
     (low: number, high: number) => {
       const a = Math.min(low, high);
       const b = Math.max(low, high);
-      return `${tagValue(a)}–${currency === "NGN" ? formatPriceNumber(b, currency, lang) : tagValue(b)}`;
+      return `${tagValue(a)}–${pricePrefixSymbol(currency) ? formatPriceNumber(b, currency, lang) : tagValue(b)}`;
     },
     [currency, lang, tagValue]
   );
@@ -449,7 +450,7 @@ export default function TechnicalAnalysisPanel({
               shortName={shortName}
               fvgLabel={t("company.ta.chart.fvg")}
               futureLabel={t("company.ta.chart.projection")}
-              unitLabel={currency === "NGN" ? "" : currency === "PTS" ? "pts" : "FCFA"}
+              unitLabel={pricePrefixSymbol(currency) ? "" : currency === "PTS" ? "pts" : "FCFA"}
               value={tagValue}
               range={tagRange}
               height={top ? 280 : SCENARIO_CHART.height}

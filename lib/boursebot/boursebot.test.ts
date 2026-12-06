@@ -312,8 +312,14 @@ describe("instructions système", () => {
 describe("liens des modules", () => {
   it("chaque lien correspond à une page réelle sous app/", () => {
     for (const link of BOURSEBOT_MODULE_LINKS) {
-      const page = path.join(process.cwd(), "app", ...link.href.split("/").filter(Boolean), "page.tsx");
-      expect(existsSync(page), link.href).toBe(true);
+      const parts = link.href.split("/").filter(Boolean);
+      const page = path.join(process.cwd(), "app", ...parts, "page.tsx");
+      // `/marches/{place}/…` est servi par la route dynamique `app/marches/[code]/…`.
+      const dynamic =
+        parts[0] === "marches" && parts.length >= 2
+          ? path.join(process.cwd(), "app", "marches", "[code]", ...parts.slice(2), "page.tsx")
+          : page;
+      expect(existsSync(page) || existsSync(dynamic), link.href).toBe(true);
     }
   });
 });

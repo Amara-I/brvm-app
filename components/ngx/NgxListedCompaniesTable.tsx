@@ -5,8 +5,11 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useI18n } from "@/components/i18n/I18nProvider";
+import { useMarketI18n } from "@/components/markets/useMarketI18n";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import { secondarySheetHref, type SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import ChangeValue from "@/components/ui/ChangeValue";
+import ListingLiquidityBadge from "@/components/markets/ListingLiquidityBadge";
 import ColumnFilterRow from "@/components/ui/ColumnFilterRow";
 import CompanyMark from "@/components/ui/CompanyMark";
 import { ngxSectorGroupLabel } from "@/components/ngx/ngx-labels";
@@ -21,30 +24,32 @@ import { keepNumbersTogether } from "@/lib/text/no-break";
 import styles from "@/components/dividendes/DividendCalendar.module.css";
 import local from "./NgxListedCompanies.module.css";
 
-const LISTED_PATH = "/marches/ngx/societes";
-
 export type NgxListedCompaniesTableRow = NgxListedCompanyRow & { sectorLabel: string };
 
 export default function NgxListedCompaniesTable({
   rows,
   sectors,
   initialSector = "",
+  market = "NGX",
 }: {
   rows: NgxListedCompaniesTableRow[];
   sectors: NgxListedSectorCount[];
   sectorLabels?: Record<string, string>;
   initialSector?: string;
+  market?: SecondaryMarketCode;
 }) {
-  const { t, format } = useI18n();
+  const { t, format } = useMarketI18n(market);
+  const def = MARKET_REGISTRY[market];
+  const LISTED_PATH = def.routes.listedCompanies;
   const [query, setQuery] = useState("");
   const [colSort, setColSort] = useState<ColumnSortState | null>(null);
 
   const na = t("common.nd");
-  const price = (v: number | null) => (v == null ? na : keepNumbersTogether(format.money(v, "NGN")));
+  const price = (v: number | null) => (v == null ? na : keepNumbersTogether(format.money(v, def.currency.code)));
   const cap = (v: number | null) =>
     v == null || !(v > 0)
       ? na
-      : keepNumbersTogether(t("market.capCurrency", { amount: format.number(v), currency: "₦" }));
+      : keepNumbersTogether(t("market.capCurrency", { amount: format.number(v), currency: def.currency.symbol }));
 
   const colDefs = useMemo<ColumnFilterDef<NgxListedCompaniesTableRow>[]>(
     () => [
@@ -83,7 +88,7 @@ export default function NgxListedCompaniesTable({
     if (caps.length === 0) return t("ngx.listed.capReportedNd");
     const total = caps.reduce((sum, value) => sum + value, 0);
     return t("ngx.listed.capReported", {
-      amount: keepNumbersTogether(t("market.capCurrency", { amount: format.number(total), currency: "₦" })),
+      amount: keepNumbersTogether(t("market.capCurrency", { amount: format.number(total), currency: def.currency.symbol })),
       withCap: format.integer(caps.length),
       total: format.integer(list.length),
     });
@@ -163,13 +168,13 @@ export default function NgxListedCompaniesTable({
                   </thead>
                   <tbody>
                     {section.rows.map((r) => {
-                      const href = `/marches/ngx/actions/${encodeURIComponent(r.ticker)}`;
+                      const href = secondarySheetHref(market, r.ticker);
                       return (
                         <tr key={r.ticker}>
                           <td>
                             <Link href={href} className={`${styles.tickerLink} ${local.rowLink}`}>
                               <span className="ob-ticker-with-mark">
-                                <CompanyMark ticker={r.ticker} name={r.name} size={24} market="NGX" />
+                                <CompanyMark ticker={r.ticker} name={r.name} size={24} market={market} />
                                 <span className={local.ticker}>{r.ticker}</span>
                               </span>
                             </Link>
@@ -179,7 +184,10 @@ export default function NgxListedCompaniesTable({
                               <span className={local.coName}>{r.name}</span>
                             </Link>
                           </td>
-                          <td className={local.num}>{price(r.close)}</td>
+                          <td className={local.num}>
+                            {price(r.close)}
+                            <ListingLiquidityBadge liquidity={r.liquidity} />
+                          </td>
                           <td className={local.num}>
                             <ChangeValue value={r.changePercent} />
                           </td>

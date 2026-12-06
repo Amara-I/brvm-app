@@ -2,6 +2,7 @@
 
 import LazyChartWorkbench from "@/components/charts/LazyChartWorkbench";
 import type { ChartUniverseItem } from "@/components/charts/ChartWorkbench";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 
 /**
  * Graphe détaillé NGX : le même workbench que la BRVM (périodes et intervalles, indicateurs,
@@ -16,16 +17,18 @@ export default function NgxChart({
   universe,
   isAuthenticated = false,
   gatedVisitor = false,
+  market = "NGX",
 }: {
   symbol: string;
   universe: ChartUniverseItem[];
   /** Connecté : analyses sauvegardées et alertes de cours (comme sur la BRVM). */
   isAuthenticated?: boolean;
   gatedVisitor?: boolean;
+  market?: SecondaryMarketCode;
 }) {
   return (
     <LazyChartWorkbench
-      market="NGX"
+      market={market}
       universe={universe}
       initialTicker={symbol}
       embedded

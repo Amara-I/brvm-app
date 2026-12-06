@@ -1,7 +1,7 @@
 // Indices de marché : lecture des tables `market_indices` / `market_index_values`.
 // Pas d'invention de niveaux — une donnée absente reste null / liste vide.
 
-import type { LiveMarketCode } from "@/lib/markets/registry";
+import { MARKET_REGISTRY, isAuxiliaryIndexCode, type LiveMarketCode } from "@/lib/markets/registry";
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { isDatabaseUnavailable } from "@/lib/db/is-database-unavailable";
@@ -48,7 +48,8 @@ async function loadIndexListFromDb(exchange: LiveMarketCode = "BRVM"): Promise<M
   );
   const rows = indexRows.map((row) => ({ ...row, values: lastById.get(row.id) ?? [] }));
 
-  const items = rows.map((row) => {
+  // Indices auxiliaires (ex. GSE_MCAP = capitalisation) : jamais listés comme des indices.
+  const items = rows.filter((row) => !isAuxiliaryIndexCode(row.code)).map((row) => {
     const lastRow = row.values[0];
     const last = lastRow
       ? {
@@ -98,7 +99,7 @@ export async function detailFromBundle(bundle: IndexSheetBundle): Promise<Market
           value: last.value,
           changePercent: stats.sessionChangePercent,
           date: last.time,
-          source: bundle.lastSource ?? (bundle.exchange === "NGX" ? "NGX_OFFICIEL" : "BRVM_OFFICIEL"),
+          source: bundle.lastSource ?? MARKET_REGISTRY[bundle.exchange].dataSources.official,
         }
       : null,
     bundle.historyPoints

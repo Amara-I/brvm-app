@@ -35,6 +35,7 @@ export const ngx = {
     illiquidTitle: "Titre peu liquide : confiance basse, pas de signal fort.",
     modeFull: "Comptes et cours",
     scoreBasis: "Base de la note",
+    currencyLabel: "NGN (naira ₦)",
     attribution:
       "Taux EUR→NGN : open.er-api.com. FCFA indicatif = cours ₦ × 655,957 / taux. Ce n'est pas un cours de change officiel.",
     detail: {
@@ -282,6 +283,9 @@ export const ngx = {
     "growth-board": "Marché croissance",
     reit: "REIT",
     "non-interest-finance-board": "Finance non-intérêt",
+    main: "Marché principal",
+    gax: "Marché alternatif (GAX)",
+    etf: "ETF",
   },
   sheet: {
     usdAccounts: {

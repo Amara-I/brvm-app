@@ -74,6 +74,11 @@ export interface MarketIndices {
   /** Code de l'indice phare en base (`market_indices.code`). */
   readonly headlineCode: string;
   readonly headlineLabel: string;
+  /**
+   * Séries rangées dans `market_indices` qui ne sont pas des indices (GSE_MCAP =
+   * capitalisation en GH₵ M) : jamais listées ni proposées comme indice.
+   */
+  readonly auxiliaryCodes?: readonly string[];
 }
 
 /** Fonctionnalités ouvertes sur la place (pilotent menus, APIs, BourseBot). */
@@ -140,6 +145,8 @@ export interface MarketDefinition {
   /** Codes pays ISO 3166-1 alpha-2 des sociétés domestiques. */
   readonly countries: readonly string[];
   readonly region: string;
+  /** Drapeau affiché dans les sélecteurs (vide pour une place multi-pays). */
+  readonly flag: string;
   readonly currency: MarketCurrency;
   /** Fuseau IANA de la place. */
   readonly timezone: string;
@@ -233,6 +240,7 @@ export const MARKET_REGISTRY = {
     name: "Bourse Régionale des Valeurs Mobilières",
     countries: ["BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG"],
     region: "UEMOA (Afrique de l'Ouest)",
+    flag: "",
     currency: { code: "XOF", label: "FCFA", symbol: "FCFA", priceDecimals: 0, fcfaConversion: "identity" },
     timezone: "Africa/Abidjan",
     // Abidjan = UTC : séance 09:00–15:30.
@@ -291,6 +299,7 @@ export const MARKET_REGISTRY = {
     name: "Nigerian Exchange",
     countries: ["NG"],
     region: "Nigeria",
+    flag: "🇳🇬",
     currency: { code: "NGN", label: "NGN", symbol: "₦", priceDecimals: 2, fcfaConversion: "eurCross" },
     timezone: "Africa/Lagos",
     // 09:30–14:30 heure de Lagos (UTC+1) = 08:30–13:30 UTC.
@@ -347,6 +356,7 @@ export const MARKET_REGISTRY = {
     name: "Ghana Stock Exchange",
     countries: ["GH"],
     region: "Ghana",
+    flag: "🇬🇭",
     currency: { code: "GHS", label: "GH₵", symbol: "GH₵", priceDecimals: 2, fcfaConversion: "eurCross" },
     timezone: "Africa/Accra",
     // Accra = UTC, pas d'heure d'été : pré-ouverture 09:30, séance 10:00–15:00.
@@ -366,7 +376,7 @@ export const MARKET_REGISTRY = {
       dividends: "/marches/gse/dividendes",
       sheetPrefix: "/marches/gse/actions",
     },
-    indices: { headlineCode: "GSE_CI", headlineLabel: "GSE Composite" },
+    indices: { headlineCode: "GSE_CI", headlineLabel: "GSE Composite", auxiliaryCodes: ["GSE_MCAP"] },
     // Tout est fermé tant que les phases 1.x → 2.x ne sont pas livrées.
     features: ALL_FEATURES_OFF,
     dataSources: { official: "GSE_OFFICIEL", documentHosts: ["gse.com.gh", "www.gse.com.gh"], crawlDelaySeconds: 2 },
@@ -508,6 +518,15 @@ export function marketCurrencyLabel<C extends LiveMarketCode>(code: C): Registry
 /** Lien de fiche société d'une place du registre. */
 export function marketSheetHref(code: MarketCode, ticker: string): string {
   return `${MARKET_REGISTRY[code].routes.sheetPrefix}/${encodeURIComponent(ticker.trim())}`;
+}
+
+/** Série auxiliaire (ex. GSE_MCAP) : pas un indice, jamais listée comme tel. */
+export function isAuxiliaryIndexCode(code: string | null | undefined): boolean {
+  const wanted = String(code ?? "").trim().toUpperCase();
+  return MARKET_CODES.some((m) => {
+    const indices: MarketIndices = MARKET_REGISTRY[m].indices;
+    return (indices.auxiliaryCodes ?? []).includes(wanted);
+  });
 }
 
 export function marketRoutes(code: MarketCode): MarketRoutes {

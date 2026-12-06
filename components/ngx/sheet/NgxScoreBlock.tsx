@@ -49,7 +49,7 @@ export function bandTone(band: NgxScoreBand | null): string {
   return "";
 }
 
-function formatComponent(c: NgxScoreComponent, format: Fmt, t: T): string {
+function formatComponent(c: NgxScoreComponent, format: Fmt, t: T, currencySymbol = "₦"): string {
   if (c.value == null)
     return c.key === "trend" ? "" : t("ngx.sheet.score.negative");
   switch (c.key) {
@@ -59,7 +59,7 @@ function formatComponent(c: NgxScoreComponent, format: Fmt, t: T): string {
     case "dividendRegularity":
       return format.integer(c.value);
     case "liquidity":
-      return `${format.decimal(c.value / 1_000_000, 1)} M ₦`;
+      return `${format.decimal(c.value / 1_000_000, 1)} M ${currencySymbol}`;
     case "fairValueGap":
     case "perVsSector":
     case "pbrVsSector":
@@ -83,11 +83,14 @@ export function PillarCard({
   weight,
   t,
   format,
+  currencySymbol = "₦",
 }: {
   pillar: NgxPillar;
   weight: number;
   t: T;
   format: Fmt;
+  /** Symbole de la devise de cotation (₦, GH₵…). */
+  currencySymbol?: string;
 }) {
   const score = pillar.score;
   const band: NgxScoreBand | null =
@@ -127,7 +130,7 @@ export function PillarCard({
       ) : (
         <ul className={styles.criteria}>
           {pillar.components.map((c, i) => {
-            const value = formatComponent(c, format, t);
+            const value = formatComponent(c, format, t, currencySymbol);
             return (
               <li key={`${c.key}-${i}`}>
                 <span className={styles.cLabel}>
@@ -160,11 +163,13 @@ export default function NgxScoreBlock({
   t,
   format,
   locale,
+  currencySymbol = "₦",
 }: {
   score: NgxScore;
   t: T;
   format: Fmt;
   locale: "fr" | "en";
+  currencySymbol?: string;
 }) {
   const hasScore = score.overall != null;
   const visiblePillars = NGX_PILLAR_KEYS.filter(
@@ -239,6 +244,7 @@ export default function NgxScoreBlock({
           <div className={styles.pillars}>
             {visiblePillars.map((k) => (
               <PillarCard
+                currencySymbol={currencySymbol}
                 key={k}
                 pillar={score.pillars[k]}
                 weight={NGX_SCORE_WEIGHTS.OVERALL[k]}

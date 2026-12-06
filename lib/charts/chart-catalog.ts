@@ -13,9 +13,9 @@ import {
 } from "@/lib/cache/market-cache";
 import { COMPANIES_FULL_TAG } from "@/lib/cache/revalidate-quotes";
 import { normalizeExchange } from "@/lib/search/routes";
+import { findMarket } from "@/lib/markets/registry";
 import { onLiveExchanges } from "@/lib/markets/listing-scope";
 
-const NGX_FLAG = "🇳🇬";
 import {
   chartCatalogHref,
   chartCatalogKey,
@@ -79,7 +79,7 @@ function toIndexEntry(row: { code: string; name: string; exchange: string }): Ch
     exchange,
     kind: "index",
     sector: null,
-    countryFlag: exchange === "NGX" ? NGX_FLAG : "",
+    countryFlag: findMarket(exchange)?.flag ?? "",
     color: INDEX_COLOR,
     href: chartCatalogHref(base),
   };

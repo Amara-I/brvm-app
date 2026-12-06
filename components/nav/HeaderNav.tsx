@@ -134,7 +134,7 @@ export default function HeaderNav({
   layout = "sidebar",
   onNavigate,
   user,
-  ngxListedCategories = [],
+  listedCategoriesByMarket = {},
 }: {
   sectorGroups: SectorGroup[];
   totalCompanies: number;
@@ -142,7 +142,7 @@ export default function HeaderNav({
   user: HeaderNavUser | null;
   layout?: "sidebar";
   onNavigate?: () => void;
-  ngxListedCategories?: NgxListedNavCategory[];
+  listedCategoriesByMarket?: Readonly<Record<string, NgxListedNavCategory[]>>;
 }) {
   const pathname = usePathname();
   const { t } = useI18n();
@@ -327,7 +327,9 @@ export default function HeaderNav({
                     }
                   >
                     <NgxListedCategoryMenu
-                      categories={ngxListedCategories}
+                      categories={listedCategoriesByMarket[exchange.code] ?? []}
+                      listedPath={listedHref}
+                      menuId={`${panelIdBase}-${exchange.code.toLowerCase()}-listed`}
                       sidebar={sidebar}
                       onNavigate={close}
                     />

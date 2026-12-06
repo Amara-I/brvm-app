@@ -2,7 +2,7 @@
 // Même forme que GET /api/charts/:ticker, sans signaux ni fondamentaux de société.
 // Module pur (sans Prisma) : la série déjà sous-échantillonnée vient de loadIndexSheetBundle.
 
-import type { LiveMarketCode } from "@/lib/markets/registry";
+import { MARKET_REGISTRY, isPrimaryMarket, type LiveMarketCode } from "@/lib/markets/registry";
 import { applyChartSeriesWindow, type ChartWindowQuery } from "./chart-window";
 import { lookbackDaysForInterval, sliceContiguousLookback } from "./contiguous-lookback";
 import type { ChartClosePoint } from "./indicators";
@@ -28,7 +28,6 @@ export interface IndexChartPayloadQuery extends ChartWindowQuery {
   interval?: string | null;
 }
 
-const NGX_FLAG = "🇳🇬";
 
 function toPoint(row: { time: string; value: number }): ChartClosePoint {
   return { time: row.time, value: row.value, volume: null };
@@ -77,14 +76,15 @@ export function buildIndexChartPayload(input: IndexChartPayloadInput, query: Ind
 
   const range52 = fiftyTwoWeekRange(series);
   const first = input.firstDate ?? series[0]?.time ?? null;
-  const isNgx = input.exchange === "NGX";
+  // Place secondaire (NGX, GSE…) : pays et drapeau du registre ; BRVM multi-pays : vides.
+  const secondary = isPrimaryMarket(input.exchange) ? null : MARKET_REGISTRY[input.exchange];
 
   return {
     ticker: input.code,
     name: input.name,
     color: input.color ?? INDEX_COLOR,
-    country: isNgx ? "Nigeria" : "",
-    countryFlag: isNgx ? NGX_FLAG : "",
+    country: secondary?.region ?? "",
+    countryFlag: secondary?.flag ?? "",
     sector: input.exchange,
     series: windowed.series,
     lookback,
@@ -118,7 +118,7 @@ export function buildIndexChartPayload(input: IndexChartPayloadInput, query: Ind
       low52: range52.low,
       storedHistoryPoints: input.storedHistoryPoints ?? null,
     },
-    ngx: isNgx
+    ngx: secondary
       ? {
           kind: "index" as const,
           high52: range52.high,

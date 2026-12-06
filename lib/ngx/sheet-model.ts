@@ -85,10 +85,12 @@ export interface CompanyInput {
   description: string | null;
   listedSince: string | null;
   profileMeta: unknown;
-  /** Dernier cours officiel (₦). */
+  /** Dernier cours officiel (devise de la place : ₦, GH₵…). */
   close: number | null;
   /** Couleur du graphe ; or par défaut si absente. */
   color?: string | null;
+  /** Place de cotation (absente = NGX) : familles sectorielles et pairs propres à la place. */
+  exchange?: string;
   ratios: RatioRowLike[];
   dividends: DividendRowLike[];
 }
@@ -443,7 +445,7 @@ export function buildChartAnalysis(
 
 export function buildNgxSheet(input: SheetInput): NgxSheetModel {
   const { company } = input;
-  const group = ngxSectorGroup(company.ticker, company.sectorSlug || company.sectorName);
+  const group = ngxSectorGroup(company.ticker, company.sectorSlug || company.sectorName, company.exchange);
   const meta = parseNgxProfileMeta(company.profileMeta);
   const years = buildFinancialYears(company.ratios, meta);
   const shares = meta.sharesOutstanding?.value ?? null;
@@ -464,7 +466,7 @@ export function buildNgxSheet(input: SheetInput): NgxSheetModel {
 
   const metrics = computeCompanyMetrics(company, input.today);
   const peers = universeMetrics.filter(
-    (x) => x.c.ticker !== company.ticker && ngxSectorGroup(x.c.ticker, x.c.sectorSlug || x.c.sectorName) === group,
+    (x) => x.c.ticker !== company.ticker && ngxSectorGroup(x.c.ticker, x.c.sectorSlug || x.c.sectorName, x.c.exchange) === group,
   );
   const sectorRows: SectorRow[] = SECTOR_KEYS.map((key) => {
     const stat = sectorStat(peers.map((p) => ROW_PICK[key](p.m)));

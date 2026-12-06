@@ -3,7 +3,7 @@
 // Fiche d'un indice (BRVM ou NGX) : niveau, chiffres clés, courbe avec niveaux techniques,
 // lecture de marché, participation des valeurs, analyse technique en points et composition.
 
-import { marketSupports } from "@/lib/markets/registry";
+import { findMarket, isPrimaryMarket, marketSupports } from "@/lib/markets/registry";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import TechnicalAnalysisPanel from "@/components/actions/TechnicalAnalysisPanel";
@@ -169,7 +169,9 @@ export default function IndexDetailClient({
           {backLabel ?? t("market.indices.back")}
         </Link>
         <p className="ob-kicker">
-          {data.exchange === "BRVM" ? `${translateIndexFamily(detail.family, t)} · ` : "NGX · "}
+          {isPrimaryMarket(data.exchange)
+            ? `${translateIndexFamily(detail.family, t)} · `
+            : `${findMarket(data.exchange)?.label ?? data.exchange} · `}
           {detail.code.replace(/_/g, " ")}
         </p>
         <h1 className="ob-page-title">{detail.name}</h1>

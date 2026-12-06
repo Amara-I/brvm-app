@@ -120,12 +120,15 @@ export function windowChangeAbs(
   value: number | null | undefined,
   locale: Locale,
   format: FormatApi,
-  /** NGX : variation en naira avec décimales (BRVM : FCFA entiers, inchangé). */
-  ngn = false
+  /**
+   * Place secondaire : code devise (ex. "GHS") ou `true` (= naira, historique) → variation
+   * avec décimales dans cette devise. BRVM : FCFA entiers, inchangé.
+   */
+  ngn: boolean | string = false
 ): string {
   if (ngn) {
     if (value == null || !Number.isFinite(value)) return "N/D";
-    return `${value > 0 ? "+" : ""}${format.money(value, "NGN")}`;
+    return `${value > 0 ? "+" : ""}${format.money(value, typeof ngn === "string" ? ngn : "NGN")}`;
   }
   if (locale === "fr") return formatWindowChangeAbs(value);
   if (value == null || !Number.isFinite(value)) return "N/D";

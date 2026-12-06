@@ -29,7 +29,8 @@ type Props = {
   searchCompanies: HeaderSearchItem[];
   searchIndices: IndexSearchSource[];
   user: HeaderNavUser | null;
-  ngxListedCategories?: NgxListedNavCategory[];
+  /** Sous-menu « Sociétés cotées » de chaque place secondaire (code place → catégories). */
+  listedCategoriesByMarket?: Readonly<Record<string, NgxListedNavCategory[]>>;
 };
 
 export default function SidebarLayout({
@@ -39,7 +40,7 @@ export default function SidebarLayout({
   searchCompanies,
   searchIndices,
   user,
-  ngxListedCategories = [],
+  listedCategoriesByMarket = {},
 }: Props) {
   const pathname = usePathname();
   const { t } = useI18n();
@@ -68,7 +69,7 @@ export default function SidebarLayout({
     totalCompanies,
     searchCompanies,
     user,
-    ngxListedCategories,
+    listedCategoriesByMarket,
     onNavigate: () => setMobileOpen(false),
   };
 

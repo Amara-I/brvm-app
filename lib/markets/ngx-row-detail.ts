@@ -9,7 +9,7 @@
 // Rien n'est inventé : null = N/D à l'affichage.
 
 import { prisma } from "@/lib/prisma";
-import { cachedLoader, NGX_MARKET_REVALIDATE_S, NGX_MARKET_TAG } from "@/lib/cache/market-cache";
+import { marketCachedLoader } from "@/lib/cache/market-cache";
 import { adjustSeries, adjustmentFingerprint } from "@/lib/corporate-actions/adjust";
 import { actionsByTicker } from "@/lib/corporate-actions/load";
 import { presentCompanyCloses } from "@/lib/corporate-actions/present-series";
@@ -20,7 +20,9 @@ import { calcMetrics, type HorizonScores, type SignalReason, type TradeSignal } 
 import type { RiskPillarKey } from "@/lib/calc/risk-analysis";
 import { patchFromAnalysis } from "@/lib/technical-analysis/apply-signal";
 import type { ConfidenceLevel } from "@/lib/technical-analysis/types";
-import { latestEurNgnRate, XOF_PER_EUR } from "@/lib/markets/fx";
+import { latestEurCrossRate, XOF_PER_EUR } from "@/lib/markets/fx";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import { marketFxCurrency, type SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { buildNgxSheet, computeCompanyMetrics } from "@/lib/ngx/sheet-model";
 import { NGX_PILLAR_KEYS, policyScore, type NgxPillarKey } from "@/lib/ngx/score";
 import { ngxSectorGroup, type NgxSectorGroup } from "@/lib/ngx/sectors";
@@ -105,15 +107,15 @@ interface SeriesBundle {
 }
 
 /** Série 1A (fenêtre partagée avec la note et le signal) + clôtures annuelles, ajustées des opérations sur titres. */
-async function loadSeriesBundle(companyId: string, ticker: string): Promise<SeriesBundle> {
+async function loadSeriesBundle(market: SecondaryMarketCode, companyId: string, ticker: string): Promise<SeriesBundle> {
   const [row, actions] = await Promise.all([
     prisma.chartSeries
       .findFirst({
-        where: { kind: "COMPANY", exchange: "NGX", rangeKey: "1A", symbol: ticker },
+        where: { kind: "COMPANY", exchange: market, rangeKey: "1A", symbol: ticker },
         select: { points: true, pointCount: true, meta: true },
       })
       .catch(() => null),
-    actionsByTicker("NGX").catch(() => new Map()),
+    actionsByTicker(market).catch(() => new Map()),
   ]);
   const acts = actions.get(ticker) ?? [];
   const toYearly = (closes: Record<string, number>, adjusted: boolean): Record<number, number> => {
@@ -162,7 +164,7 @@ async function loadSeriesBundle(companyId: string, ticker: string): Promise<Seri
       volume: p.volume != null ? Number(p.volume) : null,
     }))
     .filter((p) => p.value > 0);
-  const presented = raw.length > 0 ? (await presentCompanyCloses(prisma, companyId, ticker, raw)).points : [];
+  const presented = raw.length > 0 ? (await presentCompanyCloses(prisma, companyId, ticker, raw, market)).points : [];
   const closes: Record<string, number> = {};
   for (const r of yearEnds) closes[String(r.y)] = Number(String(r.close));
   return { series: presented, yearly: toYearly(closes, false) };
@@ -177,17 +179,17 @@ function perfSinceFirst(years: number[], yearly: Record<number, number>): number
   return Math.round(((last - first) / first) * 1000) / 10;
 }
 
-async function loadNgxRowDetailUncached(tickerRaw: string): Promise<NgxRowDetail | null> {
+async function loadNgxRowDetailUncached(tickerRaw: string, market: SecondaryMarketCode = "NGX"): Promise<NgxRowDetail | null> {
   const ticker = String(tickerRaw ?? "").trim().toUpperCase();
   if (!/^[A-Z0-9.&-]{1,20}$/.test(ticker)) return null;
-  const { rows, universe } = await loadNgxUniverse();
+  const { rows, universe } = await loadNgxUniverse(market);
   const company = universe.find((c) => c.ticker === ticker);
   const idRow = rows.find((r) => r.ticker === ticker);
   if (!company || !idRow) return null;
 
   const [bundle, fx] = await Promise.all([
-    loadSeriesBundle(idRow.id, ticker),
-    latestEurNgnRate(prisma).catch(() => null),
+    loadSeriesBundle(market, idRow.id, ticker),
+    latestEurCrossRate(prisma, marketFxCurrency(market)).catch(() => null),
   ]);
   const series = bundle.series.map((p) => ({ time: p.time, value: p.value, volume: p.volume ?? null }));
 
@@ -223,8 +225,8 @@ async function loadNgxRowDetailUncached(tickerRaw: string): Promise<NgxRowDetail
   for (const line of model.dividends.lines) if (line.dps > 0) dividends[line.year] = line.dps;
   // Capitalisation convertie en milliards FCFA : seuils de liquidité de la grille BRVM.
   const capBn = metrics.marketCapBn;
-  const capFcfaBn = capBn != null && fx ? (capBn * XOF_PER_EUR) / fx.ngnPerEur : undefined;
-  const group = ngxSectorGroup(company.ticker, company.sectorSlug || company.sectorName);
+  const capFcfaBn = capBn != null && fx ? (capBn * XOF_PER_EUR) / fx.perEur : undefined;
+  const group = ngxSectorGroup(company.ticker, company.sectorSlug || company.sectorName, company.exchange);
   const m = calcMetrics({
     years,
     prices: yearly,
@@ -234,7 +236,10 @@ async function loadNgxRowDetailUncached(tickerRaw: string): Promise<NgxRowDetail
     sector: RISK_SECTOR[group],
     closes: series.length > 0 ? series : undefined,
   });
-  const capNote = capBn != null ? `cap. ${capBn.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Md ₦` : null;
+  const capNote =
+    capBn != null
+      ? `cap. ${capBn.toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Md ${MARKET_REGISTRY[market].currency.symbol}`
+      : null;
   const pillarsRisk = m.riskAnalysis.pillars.map((p) => ({
     key: p.key,
     label: p.label,
@@ -245,7 +250,7 @@ async function loadNgxRowDetailUncached(tickerRaw: string): Promise<NgxRowDetail
   // Signal technique : même fenêtre et même analyse que la colonne Signal.
   let signal: NgxRowDetail["signal"] = null;
   if (series.length > 0) {
-    const analysis = ngxTechnicalAnalysis(series);
+    const analysis = ngxTechnicalAnalysis(series, market);
     const quality = score.overall == null ? null : Math.round(score.overall);
     const patch = patchFromAnalysis(analysis, quality ?? 0);
     const summary =
@@ -282,14 +287,14 @@ async function loadNgxRowDetailUncached(tickerRaw: string): Promise<NgxRowDetail
   };
 }
 
-const loadNgxRowDetailCached = cachedLoader(loadNgxRowDetailUncached, ["ngx-row-detail-v2"], {
-  revalidate: NGX_MARKET_REVALIDATE_S,
-  tags: [NGX_MARKET_TAG],
-});
+const loadNgxRowDetailCached = marketCachedLoader(
+  (market: SecondaryMarketCode, ticker: string) => loadNgxRowDetailUncached(ticker, market),
+  "ngx-row-detail-v3",
+);
 
-/** Détail d'une ligne NGX, mis en cache 10 min par ticker (invalidé après chaque ingestion NGX). */
-export function loadNgxRowDetail(ticker: string): Promise<NgxRowDetail | null> {
-  return loadNgxRowDetailCached(String(ticker ?? "").trim().toUpperCase());
+/** Détail d'une ligne, mis en cache 10 min par place et ticker (invalidé après chaque ingestion de la place). */
+export function loadNgxRowDetail(ticker: string, market: SecondaryMarketCode = "NGX"): Promise<NgxRowDetail | null> {
+  return loadNgxRowDetailCached(market, String(ticker ?? "").trim().toUpperCase());
 }
 
 export { loadNgxRowDetailUncached };

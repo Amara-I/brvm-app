@@ -14,6 +14,7 @@ import { runNgxDailyIngest } from "@/lib/ingestion/run-ngx-ingest";
 import { getViewer, presentNgxOverviewBoard } from "@/lib/entitlements";
 import { loadNgxOverviewBoard } from "@/lib/markets/load-ngx-overview-board";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { coerceSecondaryMarket, supportsOnDemandRefresh, type SecondaryMarketCode } from "@/lib/markets/secondary-market";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -52,12 +53,32 @@ async function evaluateNgxAlertsAfterRefresh(): Promise<void> {
   }
 }
 
-async function presentedBoard(t: ReturnType<typeof getI18n>["t"], fresh = false) {
-  const [board, viewer] = await Promise.all([loadNgxOverviewBoard(t, fresh ? { fresh: true } : undefined), getViewer()]);
+async function presentedBoard(t: ReturnType<typeof getI18n>["t"], fresh = false, market: SecondaryMarketCode = "NGX") {
+  const [board, viewer] = await Promise.all([loadNgxOverviewBoard(t, { fresh, market }), getViewer()]);
   return presentNgxOverviewBoard(board, viewer);
 }
 
 export async function POST(request: NextRequest) {
+  const market = coerceSecondaryMarket(request.nextUrl.searchParams.get("exchange"));
+  if (!supportsOnDemandRefresh(market)) {
+    // Place publiée en fin de séance (GSE) : collecte quotidienne par le cron, relecture de la base ici.
+    const { t } = getI18n();
+    const board = await presentedBoard(t, false, market);
+    return apiSuccess(
+      {
+        ...board,
+        ingestion: {
+          skipped: true,
+          skipReason: `Cours ${market} collectés chaque jour après la clôture officielle — données rechargées depuis la base.`,
+          status: "SUCCESS",
+          quotes: 0,
+          indices: 0,
+          errors: [] as string[],
+        },
+      },
+      { headers: privateCacheHeaders() }
+    );
+  }
   const ip = clientIp(request);
   const cooldown = checkRateLimit(`refresh-ngx-quotes:${ip}`, {
     limit: COOLDOWN_LIMIT,

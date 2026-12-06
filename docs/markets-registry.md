@@ -74,9 +74,29 @@ indices), accueil (`landing-markets`, `MarketOverviewCards`, `LandingPage`),
 (`index-catalog`, `index-sheet`, `IndexDetailClient`), portefeuille
 (`portfolio-analysis/*`).
 
+## Moteur « place secondaire » (0.3)
+
+Les pages `/marches/{slug}/…` sont servies par **une seule** arborescence
+dynamique `app/marches/[code]/…` (vue d'ensemble, indices + fiche d'indice,
+screener, sociétés cotées, dividendes, fiche société à 5 onglets). Le segment est
+résolu par `lib/markets/secondary-route.ts` : place live, `routable`, avec la
+fonctionnalité demandée ; sinon page « bientôt » (vue d'ensemble, indices) ou 404.
+
+- Corps des pages : `components/ngx/pages/Secondary*Page.tsx`, paramétrés par
+  `market: SecondaryMarketCode` (`lib/markets/secondary-market.ts`).
+- Données : chargeurs `lib/markets/ngx-*` avec `market` (défaut NGX), cache par place
+  (`marketCachedLoader`, étiquette `ngx-market` pour NGX, `{code}-market` sinon).
+- Textes : clés `ngx.*` ; une place peut les surcharger dans son espace (`gse.*`,
+  mêmes chemins), lu en premier par `useMarketI18n` / `getMarketI18n`.
+- ETF (`isIndexLevelInstrument`) : hors listes de sociétés, bandeau au niveau des
+  indices, fiche réduite (cours, FCFA indicatif, graphe ; ni note ni signal).
+- Indices auxiliaires (`indices.auxiliaryCodes`, ex. `GSE_MCAP`) : jamais listés.
+- Drapeaux de liquidité publiés par la place (`profileMeta.liquidity`,
+  `listingStatus`) : pastilles « Suspendu » / « Sans échange » à côté du cours.
+
 ## Occurrences restantes
 
-Cliquet : `lib/markets/hardcoded-markets.test.ts` (plafond **49 lignes** depuis la 0.2, 50 après la 0.1 dans
+Cliquet : `lib/markets/hardcoded-markets.test.ts` (plafond **36 lignes** depuis la 0.3, 49 après la 0.2, 50 après la 0.1 dans
 `app`, `components`, `lib`, contre 221 lignes dans 76 fichiers avant 0.1). Une PR
 qui en retire doit baisser le plafond. Pour lister :
 
@@ -97,29 +117,25 @@ ici aurait changé du rendu.
 - `components/actions/CompanyComparisonPanel.tsx:160,161,234` — libellés NGN (clés i18n `…Ngn`)
 - `components/actions/CompanyProjectionPanel.tsx:218` — `company.projection.currencyNgn`
 - `components/actions/FundamentalAnalysisPanel.tsx:136,205,953,1200` — copie `company.fundamental.ngx.*`, `ngx.sheet.unitBn`
-- `components/charts/ChartAlertControls.tsx:41`, `components/notifications/TickerAlertButton.tsx:44` — `isNgx` (libellés)
-- `components/charts/ChartWorkbench.tsx:335,361` — API graphe `/api/ngx/charts`
-- `components/indices/IndexDetailClient.tsx:172,189` — famille d'indice BRVM vs « NGX · »
+- `components/indices/IndexDetailClient.tsx:191` — composition officielle (BRVM)
 - `components/marche/market-copy.ts:49,51,56,59` — clés `market.exchange.{brvm,ngx}*`
-- `lib/charts/chart-catalog-core.ts:57`, `lib/charts/chart-catalog.ts:81`, `lib/charts/index-chart-payload.ts:80` — conventions graphe NGX (`?vue=graphe`, drapeau)
 - `lib/notifications/logic.ts:163` — `fmtNgn` (format ₦ des e-mails)
 - `app/api/export/excel/route.ts:146,150` — feuille « Données NGX »
 
 ### À traiter en 2.1 (moteur « place secondaire » paramétré)
 
 - `lib/boursebot/data.ts:135,191,236` — chargeurs NGX (fiche, capitalisation, dividendes)
-- `lib/markets/index-page.ts:98`, `lib/api/market-indices.ts:101,118` — largeur / source / composition des indices
-- `lib/markets/ngx-browse.ts:131,237`, `lib/markets/ngx-chart.ts:64` — modules NGX
-- `lib/notifications/evaluate-all.ts:313,532` — cotations NGX vs jeu BRVM
+- `lib/api/market-indices.ts:119` — composition des indices (BRVM)
+- `lib/notifications/evaluate-all.ts:317,537` — cotations NGX vs jeu BRVM
 - `lib/portfolio-analysis/analyze.ts:369,491` — conversion FCFA indicative NGN (à généraliser avec `fx.ts`, EUR→GHS)
-- `lib/charts/refresh-chart-series.ts:581` — contrôle de profondeur NGX
+- `lib/charts/refresh-chart-series.ts:605` — contrôle de profondeur hors BRVM
 - `lib/portfolio-analysis/load.ts:128` — SQL brut `c.exchange IN ('BRVM', 'NGX')` (hors motif du cliquet ; passer par `Prisma.join(LIVE_MARKET_CODES)`)
 
 ### À traiter en 1.x (ingestion GSE)
 
 - `lib/ingestion/additive/plan.ts:27,37`, `lib/ingestion/additive/run.ts:25,31,50,56,86` — sources additives (Sika vs NGX)
 - `lib/finance-agent/run.ts:34,46,47` — collecteurs de publications par place
-- `app/api/charts/[ticker]/route.ts:135` — densification live Sika (BRVM seulement)
+- `app/api/charts/[ticker]/route.ts:136` — densification live Sika (BRVM seulement)
 
 ### Scripts (hors cliquet)
 

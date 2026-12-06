@@ -15,6 +15,19 @@ export const market = {
     meta: "{region} · Currency {currency}",
   },
   overview: "Overview",
+  liquidityFlag: {
+    suspended: "Suspended",
+    suspendedTitle: "Trading suspended by the exchange: the price shown is the last known one.",
+    noTrade: "No trade",
+    noTradeTitle: "No trade in the last session: price carried over from the previous session.",
+    noTradeStreakTitle: "No trade for {count} sessions: price carried over.",
+  },
+  etf: {
+    title: "ETFs (index level)",
+    sheetKicker: "ETF · {market}",
+    sheetNote:
+      "An ETF tracks a basket or a commodity: it is shown with the indices, without a score, signal or fundamental analysis.",
+  },
   lastUpdate: "Last update:",
   watchlist: {
     add: "Follow {ticker}",

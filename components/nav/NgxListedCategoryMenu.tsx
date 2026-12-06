@@ -1,6 +1,6 @@
 "use client";
 
-// Sous-menu NGX « Sociétés cotées » : mêmes catégories que l'annuaire, liens ?secteur=.
+// Sous-menu « Sociétés cotées » d'une place secondaire (NGX, GSE…) : mêmes catégories que l'annuaire, liens ?secteur=.
 
 import { useState } from "react";
 import Link from "next/link";
@@ -17,14 +17,17 @@ export type NgxListedNavCategory = {
   count: number;
 };
 
-const LISTED_PATH = "/marches/ngx/societes";
-
 export default function NgxListedCategoryMenu({
   categories,
+  listedPath: LISTED_PATH,
+  menuId = "ngx-listed-categories",
   sidebar,
   onNavigate,
 }: {
   categories: NgxListedNavCategory[];
+  /** Annuaire de la place (`/marches/{slug}/societes`). */
+  listedPath: string;
+  menuId?: string;
   sidebar?: boolean;
   onNavigate?: () => void;
 }) {
@@ -51,7 +54,7 @@ export default function NgxListedCategoryMenu({
             type="button"
             className={styles.listedMenuToggle}
             aria-expanded={open}
-            aria-controls="ngx-listed-categories"
+            aria-controls={menuId}
             aria-label={t("ngx.listed.tocAria")}
             onClick={() => setOpen((value) => !value)}
           >
@@ -60,7 +63,7 @@ export default function NgxListedCategoryMenu({
         ) : null}
       </div>
       {open && categories.length > 0 ? (
-        <div id="ngx-listed-categories" className={styles.listedNested} role="group" aria-label={t("ngx.listed.tocAria")}>
+        <div id={menuId} className={styles.listedNested} role="group" aria-label={t("ngx.listed.tocAria")}>
           {categories.map((category) => {
             const href = `${LISTED_PATH}?secteur=${encodeURIComponent(category.slug)}`;
             const active = selected === category.slug;

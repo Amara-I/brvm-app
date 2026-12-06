@@ -3,7 +3,10 @@
 // Prisma imbriqué : les cours viennent de getMarketLatestQuotes (SQL LATERAL).
 
 import { prisma } from "@/lib/prisma";
-import { cachedLoader, NGX_MARKET_REVALIDATE_S, NGX_MARKET_TAG } from "@/lib/cache/market-cache";
+import { marketCachedLoader } from "@/lib/cache/market-cache";
+import { isIndexLevelInstrument } from "@/lib/markets/instrument-type";
+import { listingLiquidityOf } from "@/lib/markets/listing-liquidity";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { parseNgxProfileMeta } from "@/lib/ngx/fundamentals";
 import { marketCapBn } from "@/lib/ngx/valuation";
 import { getMarketLatestQuotes } from "@/lib/quotes/latest-quotes";
@@ -28,13 +31,14 @@ export function buildNgxListedCompanies(
     profileMeta: unknown;
   }>,
   quotes: ReadonlyArray<Pick<LatestQuote, "ticker" | "close" | "changePercent" | "date">>,
+  market: string = "NGX",
 ): NgxListedCompaniesData {
   const quoteByTicker = new Map(quotes.map((quote) => [quote.ticker, quote] as const));
   const rows: NgxListedCompanyRow[] = companies.map((company) => {
     const quote = quoteByTicker.get(company.ticker);
     const close = quote != null && quote.close > 0 ? quote.close : null;
     const shares = parseNgxProfileMeta(company.profileMeta).sharesOutstanding?.value ?? null;
-    const category = ngxSectorGroup(company.ticker, company.sectorSlug || company.sectorName);
+    const category = ngxSectorGroup(company.ticker, company.sectorSlug || company.sectorName, market);
     return {
       ticker: company.ticker,
       name: ngxCompanyDisplayName(company.ticker, company.name),
@@ -46,6 +50,7 @@ export function buildNgxListedCompanies(
       changePercent: quote?.changePercent ?? null,
       marketCapBn: marketCapBn(close, shares),
       sessionDate: quote?.date ?? null,
+      liquidity: listingLiquidityOf(company.profileMeta),
     };
   });
 
@@ -77,10 +82,10 @@ export function buildNgxListedCompanies(
   return { rows, sectors, sessionDate, totalCapBn };
 }
 
-async function loadNgxListedCompaniesUncached(): Promise<NgxListedCompaniesData> {
-  const [companies, quotesPayload] = await Promise.all([
+async function loadNgxListedCompaniesUncached(market: SecondaryMarketCode): Promise<NgxListedCompaniesData> {
+  const [allCompanies, quotesPayload] = await Promise.all([
     prisma.company.findMany({
-      where: { exchange: "NGX", isActive: true },
+      where: { exchange: market, isActive: true },
       orderBy: { ticker: "asc" },
       select: {
         ticker: true,
@@ -89,8 +94,10 @@ async function loadNgxListedCompaniesUncached(): Promise<NgxListedCompaniesData>
         sector: { select: { slug: true, name: true } },
       },
     }),
-    getMarketLatestQuotes("NGX"),
+    getMarketLatestQuotes(market),
   ]);
+  // ETF : affichés avec les indices, jamais dans l'annuaire des sociétés.
+  const companies = allCompanies.filter((company) => !isIndexLevelInstrument(company.profileMeta));
   return buildNgxListedCompanies(
     companies.map((company) => ({
       ticker: company.ticker,
@@ -100,12 +107,13 @@ async function loadNgxListedCompaniesUncached(): Promise<NgxListedCompaniesData>
       profileMeta: company.profileMeta,
     })),
     quotesPayload.quotes,
+    market,
   );
 }
 
-/** Annuaire NGX, cache 10 min, invalidé après chaque ingestion / rafraîchissement des cours. */
-export const loadNgxListedCompanies: () => Promise<NgxListedCompaniesData> = cachedLoader(
-  loadNgxListedCompaniesUncached,
-  ["ngx-listed-companies-v1"],
-  { revalidate: NGX_MARKET_REVALIDATE_S, tags: [NGX_MARKET_TAG] },
-);
+const loadListedCached = marketCachedLoader(loadNgxListedCompaniesUncached, "ngx-listed-companies-v2");
+
+/** Annuaire d'une place, cache 10 min, invalidé après chaque ingestion / rafraîchissement des cours. */
+export function loadNgxListedCompanies(market: SecondaryMarketCode = "NGX"): Promise<NgxListedCompaniesData> {
+  return loadListedCached(market);
+}

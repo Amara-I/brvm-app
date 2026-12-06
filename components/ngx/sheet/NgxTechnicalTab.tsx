@@ -9,6 +9,9 @@ import type { ChartUniverseItem } from "@/components/charts/ChartWorkbench";
 import TechnicalAnalysisPanel from "@/components/actions/TechnicalAnalysisPanel";
 import LockedTeaser from "@/components/entitlements/LockedTeaser";
 import { useI18n } from "@/components/i18n/I18nProvider";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import type { ListingCurrency } from "@/lib/markets/listing-scope";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import type { ChartClosePoint } from "@/lib/charts/indicators";
 import { analyzePriceHistory } from "@/lib/technical-analysis/analyze";
 import { chartLevelLines } from "@/lib/technical-analysis/chart-lines";
@@ -22,6 +25,7 @@ export default function NgxTechnicalTab({
   gatedVisitor = false,
   initialAnalysis,
   qualityScore,
+  market = "NGX",
 }: {
   symbol: string;
   universe: ChartUniverseItem[];
@@ -30,6 +34,7 @@ export default function NgxTechnicalTab({
   initialAnalysis: TechnicalAnalysis;
   /** Note NGX /100 (inchangée). null = N/D. */
   qualityScore: number | null;
+  market?: SecondaryMarketCode;
 }) {
   const { t, locale } = useI18n();
   const [analysis, setAnalysis] = useState<TechnicalAnalysis>(initialAnalysis);
@@ -47,14 +52,14 @@ export default function NgxTechnicalTab({
         return;
       }
       if (points.length === 0) return;
-      setAnalysis(analyzePriceHistory(points, { currency: "NGN" }));
+      setAnalysis(analyzePriceHistory(points, { currency: MARKET_REGISTRY[market].currency.code as ListingCurrency }));
     },
-    [symbol, initialAnalysis],
+    [symbol, initialAnalysis, market],
   );
   return (
     <div className={styles.chartWorkbenchWrap}>
       <LazyChartWorkbench
-        market="NGX"
+        market={market}
         universe={universe}
         initialTicker={symbol}
         embedded
