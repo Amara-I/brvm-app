@@ -23,9 +23,9 @@ export default function ValuationScoreCompare({
   valuationConfidence,
   onSeeDetail,
 }: {
-  classicScore: number;
-  classicSignal: SignalLabel;
-  classicConfidence: string;
+  classicScore: number | null;
+  classicSignal?: SignalLabel | null;
+  classicConfidence?: string | null;
   valuation: ValuationScore | null;
   valuationConfidence: ValuationConfidence;
   onSeeDetail?: () => void;
@@ -41,7 +41,7 @@ export default function ValuationScoreCompare({
           </span>
           <div className={styles.compareValue}>
             <ScoreBadge score={classicScore} outOf />
-            <SignalBadge label={classicSignal} confidence={classicConfidence} />
+            {classicSignal ? <SignalBadge label={classicSignal} confidence={classicConfidence} /> : null}
           </div>
         </div>
         <div className={styles.compareTileActive}>

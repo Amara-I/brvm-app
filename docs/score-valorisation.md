@@ -69,8 +69,11 @@ et reste masquée tant qu'aucun taux de référence Y n'est configuré pour la p
 - Petits groupes (assurances BRVM, ICT NGX…) : repli sur la médiane de la place, moins précis.
 - BRVM : ANPA = résultat / ROE publié (ou cours / PBR à défaut), pas de bilan détaillé ;
   liquidité générale non collectée ; ratios réglementaires bancaires absents.
-- NGX : comptes en USD convertis au taux enregistré ; restatements après attributions gratuites ;
-  certains fonds propres à confiance faible.
+- NGX : BPA et ANPA ramenés au nombre de titres **actuel** (résultat net et fonds propres confirmés ÷ titres
+  de l'annuaire), comme le PER / PBR par capitalisation et la valeur indicative de la fiche : les attributions
+  gratuites passées sont ainsi neutralisées. Comptes en USD convertis au taux CBN enregistré. Technique =
+  pilier momentum, risque = 100 − pilier risque de la note NGX. Pas encore de PER / PBR historique NGX
+  (consensus = Graham + rendement sectoriel).
 - GSE : fondamentaux non chargés → « Valorisation indisponible ».
 - Graham a conçu ces règles pour des grandes valeurs américaines des années 1970 ; la formule de
   croissance est notoirement instable (sensibilité à g et Y).
