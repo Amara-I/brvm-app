@@ -8,6 +8,7 @@ import { allCompaniesWithMetrics } from "@/lib/calc/market-summary-stats";
 import ScreenerTable from "@/components/screener/ScreenerTable";
 import { getViewer, presentScoredCompanies } from "@/lib/entitlements";
 import { getI18n } from "@/lib/i18n/get-i18n";
+import { getBrvmValuationLite } from "@/lib/valuation/brvm-universe";
 
 export const dynamic = "force-dynamic";
 
@@ -21,10 +22,11 @@ export function generateMetadata() {
 
 export default async function ScreenerPage() {
   const { t } = getI18n();
-  const [dataset, sparkSeries, viewer] = await Promise.all([
+  const [dataset, sparkSeries, viewer, valuationLite] = await Promise.all([
     getCompaniesFullDataset(),
     getMarketSparkSeriesByTicker().catch(() => ({})),
     getViewer(),
+    getBrvmValuationLite(),
   ]);
   const companies = presentScoredCompanies(allCompaniesWithMetrics(dataset, sparkSeries), viewer);
 
@@ -37,7 +39,11 @@ export default async function ScreenerPage() {
           lead={t("screener.lead", { count: companies.length })}
         />
         {companies.length > 0 ? (
-          <ScreenerTable companies={companies} gatedVisitor={viewer.gated} />
+          <ScreenerTable
+            companies={companies}
+            gatedVisitor={viewer.gated}
+            valuations={viewer.gated ? null : valuationLite}
+          />
         ) : (
           <EmptyState title={t("screener.emptyTitle")} body={t("screener.emptyBody")} />
         )}

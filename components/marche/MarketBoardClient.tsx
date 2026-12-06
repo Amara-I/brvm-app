@@ -55,6 +55,10 @@ import { usePortfolioType } from "@/lib/portfolio-types/use-portfolio-type";
 import PortfolioTypeSelector from "@/components/portfolio-types/PortfolioTypeSelector";
 import PortfolioTypePerspective from "@/components/portfolio-types/PortfolioTypePerspective";
 import LockedTeaser from "@/components/entitlements/LockedTeaser";
+import ValuationModeToggle, { type ScoreMode } from "@/components/valuation/ValuationModeToggle";
+import ValuationScoreCell from "@/components/valuation/ValuationScoreCell";
+import { valuationScoreForRow, type ValuationLiteMap } from "@/lib/valuation/view";
+import type { ValuationScore } from "@/lib/valuation/score";
 
 export interface MarketBoardClientProps {
   initialData: CompaniesFullDataset;
@@ -68,6 +72,8 @@ export interface MarketBoardClientProps {
   watchedTickers?: string[] | null;
   /** Visiteur soumis aux restrictions (teasers, pas de scores). */
   gatedVisitor?: boolean;
+  /** Score valorisation (Graham calibré) par ticker ; null = indisponible ou visiteur restreint. */
+  valuations?: ValuationLiteMap | null;
 }
 
 const COL_COUNT = 11;
@@ -108,6 +114,7 @@ export default function MarketBoardClient({
   preferredPortfolioType = null,
   watchedTickers = null,
   gatedVisitor = false,
+  valuations = null,
 }: MarketBoardClientProps) {
   const { t, format, labels } = useI18n();
   const pathname = usePathname();
@@ -125,6 +132,9 @@ export default function MarketBoardClient({
     "score"
   );
   const [horizon, setHorizon] = usePersistedState<MarketHorizon>(`${pageKey}:horizon`, "1A");
+  const [scoreModePref, setScoreMode] = usePersistedState<ScoreMode>(`${pageKey}:scoreMode`, "classic");
+  const valuationEnabled = !gatedVisitor && valuations != null;
+  const scoreMode: ScoreMode = valuationEnabled ? scoreModePref : "classic";
   const {
     type: portfolioType,
     setType: setPortfolioType,
@@ -172,6 +182,15 @@ export default function MarketBoardClient({
     return map;
   }, [companies, years, sparkSeriesByTicker]);
 
+  const valuationByTicker = useMemo(() => {
+    const map = new Map<string, ValuationScore | null>();
+    if (!valuations) return map;
+    for (const co of companies) {
+      map.set(co.ticker, valuationScoreForRow(valuations.byTicker[co.ticker], metricsByTicker.get(co.ticker), valuations.weights));
+    }
+    return map;
+  }, [companies, valuations, metricsByTicker]);
+
   const sparkByTicker = useMemo(() => {
     const map = new Map<string, { values: number[]; changePct: number | null }>();
     for (const co of companies) {
@@ -212,7 +231,12 @@ export default function MarketBoardClient({
     list = [...list].sort((a, b) => {
       const ma = metricsByTicker.get(a.ticker)!;
       const mb = metricsByTicker.get(b.ticker)!;
-      if (sortBy === "score") return mb.score - ma.score;
+      if (sortBy === "score") {
+        if (scoreMode === "valuation") {
+          return (valuationByTicker.get(b.ticker)?.score ?? -1) - (valuationByTicker.get(a.ticker)?.score ?? -1);
+        }
+        return mb.score - ma.score;
+      }
       if (sortBy === "perf5") {
         const va = ma.perf5Percent === "N/D" ? -999 : parseFloat(ma.perf5Percent);
         const vb = mb.perf5Percent === "N/D" ? -999 : parseFloat(mb.perf5Percent);
@@ -225,7 +249,7 @@ export default function MarketBoardClient({
       return (mb.currentPrice || 0) - (ma.currentPrice || 0);
     });
     return list;
-  }, [companies, query, sectorFilter, sortBy, metricsByTicker, onlyWatched, watched]);
+  }, [companies, query, sectorFilter, sortBy, metricsByTicker, onlyWatched, watched, scoreMode, valuationByTicker]);
 
   const marketColDefs = useMemo<ColumnFilterDef<MarketRow>[]>(
     () => [
@@ -278,15 +302,21 @@ export default function MarketBoardClient({
       },
       {
         key: "score",
-        label: t("market.columns.score"),
+        label: scoreMode === "valuation" ? t("valuation.scoreShort") : t("market.columns.score"),
         sortKind: "number",
-        getValue: (co) => String(metricsByTicker.get(co.ticker)?.score ?? ""),
+        getValue: (co) =>
+          scoreMode === "valuation"
+            ? String(valuationByTicker.get(co.ticker)?.score ?? "N/D")
+            : String(metricsByTicker.get(co.ticker)?.score ?? ""),
       },
       {
         key: "signal",
         label: t("market.columns.signal"),
         sortKind: "text",
-        getValue: (co) => metricsByTicker.get(co.ticker)?.signal.label ?? "",
+        getValue: (co) =>
+          scoreMode === "valuation"
+            ? (valuationByTicker.get(co.ticker)?.signal.label ?? "N/D")
+            : (metricsByTicker.get(co.ticker)?.signal.label ?? ""),
       },
       {
         key: "confidence",
@@ -295,7 +325,7 @@ export default function MarketBoardClient({
         getValue: (co) => metricsByTicker.get(co.ticker)?.confidence ?? "",
       },
     ],
-    [metricsByTicker, sparkByTicker, dayChangeByTicker, t]
+    [metricsByTicker, sparkByTicker, dayChangeByTicker, t, scoreMode, valuationByTicker]
   );
 
   const displayRows = useMemo(
@@ -305,7 +335,7 @@ export default function MarketBoardClient({
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [query, sectorFilter, sortBy, colSort, onlyWatched]);
+  }, [query, sectorFilter, sortBy, colSort, onlyWatched, scoreMode]);
 
   const pagedRows = useMemo(
     () => displayRows.slice(0, visibleCount),
@@ -517,6 +547,7 @@ export default function MarketBoardClient({
               <option value="price">{t("market.board.sortPrice")}</option>
               <option value="perf5">{t("market.board.sortPerf5")}</option>
             </select>
+            {valuationEnabled ? <ValuationModeToggle value={scoreMode} onChange={setScoreMode} /> : null}
           </div>
         </div>
         <PortfolioTypeSelector
@@ -651,6 +682,8 @@ export default function MarketBoardClient({
                         <td>
                           {gatedVisitor ? (
                             <LockedTeaser compact />
+                          ) : scoreMode === "valuation" ? (
+                            <ValuationScoreCell score={valuationByTicker.get(co.ticker) ?? null} className={styles.score} />
                           ) : (
                             <ScoreBadge score={m.score} className={styles.score} />
                           )}
@@ -658,6 +691,15 @@ export default function MarketBoardClient({
                         <td>
                           {gatedVisitor ? (
                             <LockedTeaser compact />
+                          ) : scoreMode === "valuation" ? (
+                            valuationByTicker.get(co.ticker) ? (
+                              <SignalBadge
+                                label={valuationByTicker.get(co.ticker)!.signal.label}
+                                title={t("valuation.scoreTip")}
+                              />
+                            ) : (
+                              <span className="ob-nd">{t("valuation.unavailableShort")}</span>
+                            )
                           ) : (
                             <SignalBadge
                               label={m.signal.label}
