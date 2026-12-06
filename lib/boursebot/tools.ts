@@ -7,7 +7,6 @@ import type { Locale } from "@/lib/i18n/config";
 import type { SiteSearchDocument } from "@/lib/search/types";
 import { dataSourceLabel } from "@/lib/api/data-source-label";
 import {
-  LIVE_MARKET_CODES,
   PRIMARY_MARKET_CODE,
   isPrimaryMarket,
   liveMarketsWith,
@@ -94,9 +93,11 @@ export interface BourseBotDeps {
   loadValuation(ticker: string, exchange: Exchange): Promise<ValuationSource | null>;
 }
 
-const exchangeSchema = z.enum(LIVE_MARKET_CODES);
 /** Places interrogées par BourseBot (registre : fonctionnalité `boursebot`). */
 const BOT_MARKETS: readonly LiveMarketCode[] = liveMarketsWith("boursebot");
+/** Places ouvertes à BourseBot (registre `features.boursebot` ; GSE : phase 5.x). */
+const BOT_MARKET_TUPLE = BOT_MARKETS as unknown as [LiveMarketCode, ...LiveMarketCode[]];
+const exchangeSchema = z.enum(BOT_MARKET_TUPLE);
 const tickerSchema = z
   .string()
   .trim()
@@ -267,7 +268,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
       description:
         "Screener OuestBourse (BRVM et/ou NGX) : filtre et classe les titres selon des critères (secteur, pays, rendement, capitalisation, perf. 1 an, variation du jour ; membres : score, signal, PER, PBR, ROE, type de portefeuille Croissance / Rente / Trading / Croissance Max). Renvoie la liste classée avec chiffres, séance et lien de fiche. À utiliser pour toute question « quels titres… », « donne-moi une sélection », « selon le screener ».",
       inputSchema: z.object({
-        exchange: z.enum([...LIVE_MARKET_CODES, "ALL"]).default(PRIMARY_MARKET_CODE).describe("Place ; ALL = BRVM + NGX"),
+        exchange: z.enum([...BOT_MARKET_TUPLE, "ALL"]).default(PRIMARY_MARKET_CODE).describe("Place ; ALL = BRVM + NGX"),
         sector: z.string().trim().max(60).optional().describe("Secteur (texte partiel, ex. banque, télécom, agriculture, Financial Services)"),
         country: z.string().trim().max(40).optional().describe("Pays BRVM (ex. Côte d'Ivoire, Sénégal)"),
         minYield: z.number().min(0).max(100).optional().describe("Rendement du dividende minimum, en %"),

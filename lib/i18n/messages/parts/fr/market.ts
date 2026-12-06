@@ -7,10 +7,12 @@ export const market = {
     brvmName: "BRVM — Bourse Régionale des Valeurs Mobilières",
     bvmacName: "BVMAC — Bourse des Valeurs Mobilières d'Afrique Centrale",
     ngxName: "NGX — Nigerian Exchange",
+    gseName: "GSE — Ghana Stock Exchange",
     brvmRegion: "UEMOA (Afrique de l'Ouest)",
     jseRegion: "Afrique du Sud",
     tseRegion: "Tunisie",
     ngxRegion: "Nigeria",
+    gseRegion: "Ghana",
     ngxCurrency: "NGN (naira ₦)",
     meta: "{region} · Devise {currency}",
   },
@@ -165,6 +167,7 @@ export const market = {
   sources: {
     brvm: "BRVM officiel",
     ngx: "NGX officiel",
+    gse: "GSE officiel",
     manual: "Saisie manuelle",
   },
   indices: {

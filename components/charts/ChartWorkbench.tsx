@@ -2,7 +2,7 @@
 
 // Workbench graphique OuestBourse — /graphes.
 
-import { type LiveMarketCode, coerceLiveMarket, isPrimaryMarket } from "@/lib/markets/registry";
+import { type LiveMarketCode, coerceLiveMarket, isPrimaryMarket, marketSupports } from "@/lib/markets/registry";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -1210,7 +1210,7 @@ export default function ChartWorkbench({
               savedCount={savedAnalysesCount}
               loginCallbackPath={accountCallbackPath}
             /> : null}
-            {!isIndex && (
+            {!isIndex && marketSupports(activeExchange, "alerts") && (
               <ChartAlertControls
                 isAuthenticated={isAuthenticated}
                 ticker={ticker}

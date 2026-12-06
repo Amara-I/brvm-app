@@ -11,6 +11,11 @@ describe("formatMoney", () => {
     expect(formatMoney(6.8, "NGN", "en")).toBe("₦6.80");
   });
 
+  it("affiche le cédi avec le symbole GH₵", () => {
+    expect(flat(formatMoney(1234.5, "GHS", "fr"))).toBe("1 234,50 GH₵");
+    expect(formatMoney(1234.5, "GHS", "en")).toBe("GH₵1,234.50");
+  });
+
   it("affiche le franc CFA en entier, comme le tableau BRVM", () => {
     expect(flat(formatMoney(1000, "XOF", "fr"))).toBe("1 000 FCFA");
     expect(flat(formatMoney(1000, "FCFA", "en"))).toBe("1,000 FCFA");

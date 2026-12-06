@@ -13,7 +13,7 @@ import {
 } from "@/lib/cache/market-cache";
 import { COMPANIES_FULL_TAG } from "@/lib/cache/revalidate-quotes";
 import { normalizeExchange } from "@/lib/search/routes";
-import { findMarket } from "@/lib/markets/registry";
+import { findMarket, isAuxiliaryIndexCode } from "@/lib/markets/registry";
 import { onLiveExchanges } from "@/lib/markets/listing-scope";
 
 import {
@@ -111,7 +111,7 @@ async function loadChartCatalogUncached(): Promise<ChartCatalog> {
     prisma.company.findMany({
       where: {
         isActive: true,
-        // Places live seulement (la GSE a ses fiches avant d'être publiée).
+        // Places live seulement (registre).
         exchange: onLiveExchanges(),
         OR: [
           { priceHistory: { some: { isCanonical: true } } },
@@ -129,7 +129,7 @@ async function loadChartCatalogUncached(): Promise<ChartCatalog> {
       orderBy: [{ exchange: "asc" }, { ticker: "asc" }],
     }),
     prisma.marketIndex.findMany({
-      // Places live seulement (indices GSE en base depuis la 1.2, place cachée).
+      // Places live seulement (registre).
       where: { exchange: onLiveExchanges(), values: { some: { isCanonical: true } } },
       select: { code: true, name: true, exchange: true },
       orderBy: [{ exchange: "asc" }, { code: "asc" }],
@@ -140,12 +140,14 @@ async function loadChartCatalogUncached(): Promise<ChartCatalog> {
 
   return assembleCatalog(
     companyRows.map((row) => toCompanyEntry({ ...row, exchange: String(row.exchange) })),
-    indexRows.map((row) => toIndexEntry({ ...row, exchange: String(row.exchange) })),
+    indexRows
+      .filter((row) => !isAuxiliaryIndexCode(row.code))
+      .map((row) => toIndexEntry({ ...row, exchange: String(row.exchange) })),
     { companies: companyCount, indices: indexCount }
   );
 }
 
-const getCachedChartCatalog = cachedLoader(loadChartCatalogUncached, ["chart-catalog-v1"], {
+const getCachedChartCatalog = cachedLoader(loadChartCatalogUncached, ["chart-catalog-v2"], {
   revalidate: MARKET_INDICES_REVALIDATE_S,
   tags: [COMPANIES_FULL_TAG, NGX_MARKET_TAG, MARKET_INDICES_TAG],
 });

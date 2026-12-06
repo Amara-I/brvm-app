@@ -2,6 +2,7 @@
 // Chaque achat est aussi journalisé dans portfolio_trades (historique).
 
 import { LIVE_FIRST_ORDER, liveTickerWhere, parseOptionalLiveExchange } from "@/lib/markets/company-lookup";
+import { liveMarketsWith, marketSupports } from "@/lib/markets/registry";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { HoldingSide } from "@prisma/client";
@@ -47,8 +48,12 @@ export async function POST(request: NextRequest, { params }: { params: { portfol
   // Clé (place, ticker) : place optionnelle du client, sinon BRVM puis NGX.
   const requestedExchange = parseOptionalLiveExchange((body as { exchange?: unknown } | null)?.exchange);
   if (requestedExchange === "invalid") return apiError("Place inconnue", 400);
+  // Portefeuille : seulement les places qui l'ouvrent (registre ; GSE : phase 5.x).
+  if (requestedExchange && !marketSupports(requestedExchange, "portfolio")) {
+    return apiError("Portefeuille non disponible sur cette place", 400);
+  }
   const company = await prisma.company.findFirst({
-    where: liveTickerWhere(ticker, requestedExchange),
+    where: { ...liveTickerWhere(ticker, requestedExchange), ...(requestedExchange ? {} : { exchange: { in: liveMarketsWith("portfolio") } }) },
     orderBy: LIVE_FIRST_ORDER,
   });
   if (!company) return apiNotFound(`Société "${ticker}"`);

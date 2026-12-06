@@ -19,6 +19,8 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { IngestionStatus } from "@prisma/client";
 import { refreshChartSeries } from "@/lib/charts/refresh-chart-series";
+import { revalidateMarketIndicesCache } from "@/lib/cache/market-cache";
+import { revalidateQuotesAfterWrite } from "@/lib/cache/revalidate-quotes";
 import { fetchEurCrossRate, upsertEurCrossRate, type EurCrossRate } from "@/lib/markets/fx";
 import { MARKET_REGISTRY } from "@/lib/markets/registry";
 import { prisma } from "@/lib/prisma";
@@ -283,6 +285,16 @@ export async function runGseDailyIngest(options: GseIngestOptions = {}): Promise
         },
       })
       .catch(() => undefined);
+  }
+
+  // GSE live (phase 2.1) : pages, listes et cours relus après chaque écriture (sans effet hors Next.js).
+  if (summary.quotes > 0 || summary.indices > 0) {
+    try {
+      revalidateQuotesAfterWrite({ markets: [MARKET] });
+      if (summary.indices > 0) revalidateMarketIndicesCache();
+    } catch (err) {
+      summary.errors.push(`invalidation du cache : ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   log(options, `fin mode=${mode} status=${summary.status} quotes=${summary.quotes} indices=${summary.indices} séance=${summary.latestSession ?? "-"}`);

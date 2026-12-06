@@ -33,18 +33,19 @@ describe("clé unique société / série (place, ticker)", () => {
 
   it("borne une recherche par ticker à la place demandée, sinon aux places live", () => {
     expect(liveTickerWhere("eti", "NGX")).toEqual({ ticker: "ETI", exchange: "NGX" });
-    expect(liveTickerWhere("snts")).toEqual({ ticker: "SNTS", exchange: { in: ["BRVM", "NGX"] } });
+    expect(liveTickerWhere("snts")).toEqual({ ticker: "SNTS", exchange: { in: ["BRVM", "NGX", "GSE"] } });
     expect(liveTickerWhere("snts", null).exchange).toEqual({ in: [...LIVE_MARKET_CODES] });
     // Ordre de l'enum Postgres (BRVM, NGX, GSE) = ordre du registre.
     expect(LIVE_FIRST_ORDER).toEqual({ exchange: "asc" });
   });
 
-  it("refuse une place cachée ou inconnue venue d'un client, garde le défaut sans place", () => {
+  it("refuse une place inconnue venue d'un client, garde le défaut sans place", () => {
     expect(parseOptionalLiveExchange(undefined)).toBeNull();
     expect(parseOptionalLiveExchange("")).toBeNull();
     expect(parseOptionalLiveExchange("ngx")).toBe("NGX");
     expect(parseOptionalLiveExchange("BRVM")).toBe("BRVM");
-    expect(parseOptionalLiveExchange("GSE")).toBe("invalid");
+    expect(parseOptionalLiveExchange("GSE")).toBe("GSE");
+    expect(parseOptionalLiveExchange("JSE")).toBe("invalid");
     expect(parseOptionalLiveExchange("FAUX")).toBe("invalid");
     expect(parseOptionalLiveExchange(42)).toBe("invalid");
   });
@@ -82,14 +83,15 @@ describe("clés « symbole seul » héritées (aucun changement BRVM/NGX)", () =
 });
 
 describe("garde-fou registre ↔ enum Prisma", () => {
-  it("la GSE existe en base mais reste cachée", () => {
+  it("la GSE est live (phase 2.1) : toutes les places en base sont servies", () => {
     expect([...DB_MARKET_CODES]).toEqual(["BRVM", "NGX", "GSE"]);
     expect(isDbMarketCode("GSE")).toBe(true);
-    expect(isLiveMarketCode("GSE")).toBe(false);
-    expect(LIVE_MARKET_CODES).not.toContain("GSE");
-    // Contrôle de type : GSE est une place DB non live.
-    const hidden: HiddenDbMarketCode = "GSE";
-    const db: DbMarketCode = hidden;
+    expect(isLiveMarketCode("GSE")).toBe(true);
+    expect(LIVE_MARKET_CODES).toContain("GSE");
+    // Contrôle de type : plus aucune place en base n'est cachée.
+    const hidden: HiddenDbMarketCode[] = [];
+    const db: DbMarketCode = "GSE";
+    expect(hidden).toHaveLength(0);
     expect(db).toBe("GSE");
   });
 });

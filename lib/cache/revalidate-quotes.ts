@@ -3,7 +3,7 @@
 // cache NGX. La prochaine lecture (fiche, liste, sondage live) relit la base une fois.
 
 import { revalidateTag } from "next/cache";
-import { NGX_MARKET_TAG } from "./market-cache";
+import { NGX_MARKET_TAG, secondaryMarketTag } from "./market-cache";
 import { QUOTES_TAG, quoteMarketTag, quoteTickerTag } from "@/lib/quotes/tags";
 import type { QuoteMarket } from "@/lib/quotes/types";
 
@@ -14,6 +14,7 @@ export const COMPANIES_FULL_TAG = "companies-full";
 const MARKET_DATASET_TAG: Record<QuoteMarket, string> = {
   BRVM: COMPANIES_FULL_TAG,
   NGX: NGX_MARKET_TAG,
+  GSE: secondaryMarketTag("GSE"),
 };
 
 export function quoteRevalidationTags(opts: { markets: readonly QuoteMarket[]; tickers?: readonly string[] }): string[] {

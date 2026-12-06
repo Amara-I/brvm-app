@@ -5,8 +5,8 @@ import type { ListingSearchItem } from "@/lib/markets/search";
 import { onLiveExchanges } from "@/lib/markets/listing-scope";
 
 export const getListingSearchIndex = unstable_cache(async (): Promise<ListingSearchItem[]> => {
-  // Places live du registre uniquement : une place en préparation (GSE, phase 1.1)
-  // a déjà ses fiches en base mais ne doit pas apparaître dans la recherche.
+  // Places live du registre uniquement : une place en préparation peut avoir
+  // ses fiches en base sans apparaître dans la recherche.
   const rows = await prisma.company.findMany({
     where: { isActive: true, exchange: onLiveExchanges() },
     select: { ticker: true, name: true, exchange: true, sector: { select: { name: true } } },

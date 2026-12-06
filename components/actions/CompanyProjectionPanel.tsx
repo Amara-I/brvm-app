@@ -3,6 +3,7 @@
 // Projection future — porté depuis le dashboard marché vers la fiche société.
 
 import type { LiveMarketCode } from "@/lib/markets/registry";
+import { liveMarketCurrencyKeySuffix } from "@/lib/markets/secondary-market";
 import { useMemo, useState } from "react";
 import {
   ResponsiveContainer,
@@ -81,6 +82,7 @@ export default function CompanyProjectionPanel({
   market?: LiveMarketCode;
 }) {
   const { t, format, locale } = useI18n();
+  const currencySuffix = liveMarketCurrencyKeySuffix(market);
   const [projYears, setProjYears] = useState(5);
   const [colSort, setColSort] = useState<ColumnSortState | null>(null);
   const baseYear = years[years.length - 1] ?? new Date().getUTCFullYear();
@@ -215,7 +217,7 @@ export default function CompanyProjectionPanel({
       <div style={{ background: C.panel, border: `1px solid ${C.border}`, borderRadius: 8, padding: 16, marginBottom: 16 }}>
         <div style={{ fontSize: "0.65rem", color: C.textDim, marginBottom: 8 }}>
           {t("company.projection.caption")}
-          {market === "NGX" ? ` ${t("company.projection.currencyNgn")}` : null}
+          {currencySuffix ? ` ${t(`company.projection.currency${currencySuffix}` as Parameters<typeof t>[0])}` : null}
         </div>
         <div className={styles.chartBox}>
           <ResponsiveContainer width="100%" height={320}>

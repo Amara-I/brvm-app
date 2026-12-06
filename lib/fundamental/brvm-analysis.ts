@@ -120,6 +120,16 @@ export const LIQUIDITY_BANDS: Record<
     shareIlliquidBelow: null,
     shareThinBelow: null,
   },
+  // GSE (cédis) : marché étroit, beaucoup de séances sans échange. Seuils provisoires
+  // en valeur échangée (calibrage phase 4.1) ; pas de seuil de volume en titres.
+  GSE: {
+    ok: 100_000,
+    low: 10_000,
+    tradedRatioOk: 0.6,
+    noTradeIlliquidBelow: 0.5,
+    shareIlliquidBelow: null,
+    shareThinBelow: null,
+  },
 };
 
 export type LiquidityLevel = "OK" | "THIN" | "ILLIQUID" | "ND";

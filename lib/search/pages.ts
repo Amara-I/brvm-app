@@ -1,4 +1,4 @@
-import { isPrimaryMarket } from "@/lib/markets/registry";
+import { findMarket, isPrimaryMarket } from "@/lib/markets/registry";
 import { AFRICAN_EXCHANGES } from "@/lib/markets/african-exchanges";
 import { marketHomeHref, marketIndicesListHref, normalizeExchange } from "@/lib/search/routes";
 import type { SiteSearchDocument } from "@/lib/search/types";
@@ -13,30 +13,36 @@ interface ExtraRoute {
 /**
  * Pages qui existent vraiment sous `/marches/{code}/…`, en plus de la vue
  * d'ensemble et de la liste d'indices (dérivées pour chaque place).
- * Une place absente de cette table a quand même ses pages marché.
+ * Dérivées des fonctionnalités ouvertes dans le registre (place live et routable).
  */
-const EXTRA_MARKET_ROUTES: Record<string, ExtraRoute[]> = {
-  NGX: [
-    {
+function extraMarketRoutes(code: string): ExtraRoute[] {
+  const market = findMarket(code);
+  if (!market || !market.live || !market.routable || market.primary) return [];
+  const lower = code.toLowerCase();
+  const routes: ExtraRoute[] = [];
+  if (market.features.screener)
+    routes.push({
       slug: "screener",
-      title: "Screener NGX",
-      titleEn: "NGX screener",
-      keywords: ["screener", "filtre", "filter", "ngx"],
-    },
-    {
+      title: `Screener ${code}`,
+      titleEn: `${code} screener`,
+      keywords: ["screener", "filtre", "filter", lower],
+    });
+  if (market.features.listedCompanies)
+    routes.push({
       slug: "societes",
-      title: "Sociétés cotées NGX",
-      titleEn: "NGX listed companies",
-      keywords: ["societes", "societe", "companies", "listed companies", "annuaire", "liste", "ngx"],
-    },
-    {
+      title: `Sociétés cotées ${code}`,
+      titleEn: `${code} listed companies`,
+      keywords: ["societes", "societe", "companies", "listed companies", "annuaire", "liste", lower],
+    });
+  if (market.features.dividends)
+    routes.push({
       slug: "dividendes",
-      title: "Dividendes NGX",
-      titleEn: "NGX dividends",
-      keywords: ["dividendes", "dividende", "dividends", "calendrier", "calendar", "ngx"],
-    },
-  ],
-};
+      title: `Dividendes ${code}`,
+      titleEn: `${code} dividends`,
+      keywords: ["dividendes", "dividende", "dividends", "calendrier", "calendar", lower],
+    });
+  return routes;
+}
 
 const BRVM_PAGES: SiteSearchDocument[] = [
   {
@@ -273,7 +279,7 @@ function pagesForExchange(exchange: string): SiteSearchDocument[] {
       keywords: [lower, "indices", "index"],
     },
   ];
-  for (const extra of EXTRA_MARKET_ROUTES[code] ?? []) {
+  for (const extra of extraMarketRoutes(code)) {
     docs.push({
       id: `page:${lower}-${extra.slug}`,
       kind: "page",

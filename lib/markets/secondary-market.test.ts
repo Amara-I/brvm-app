@@ -55,6 +55,32 @@ describe("places secondaires (registre)", () => {
   });
 });
 
+describe("GSE servie par le moteur secondaire (2.1)", () => {
+  it("résout /marches/gse et toutes ses pages", () => {
+    expect(secondaryMarketCodes()).toEqual(["NGX", "GSE"]);
+    expect(parseSecondaryMarketSlug("gse")).toBe("GSE");
+    for (const feature of ["overview", "indices", "screener", "listedCompanies", "dividends", "companySheet"] as const) {
+      expect(routableSecondaryMarket("gse", feature)).toBe("GSE");
+    }
+    expect(coerceSecondaryMarket("GSE")).toBe("GSE");
+    expect(coerceSecondaryMarket(null)).toBe("NGX");
+  });
+
+  it("garde les modules de compte fermés tant qu'ils ne sont pas prêts (phase 5)", () => {
+    const f = MARKET_REGISTRY.GSE.features;
+    expect([f.portfolio, f.alerts, f.boursebot, f.excelExport]).toEqual([false, false, false, false]);
+    expect(f.watchlist).toBe(true);
+  });
+
+  it("construit les liens GSE (clé place + ticker, ETI/TOTAL distincts de la NGX)", () => {
+    expect(secondarySheetHref("GSE", "ETI")).toBe("/marches/gse/actions/ETI");
+    expect(secondarySheetHref("NGX", "ETI")).toBe("/marches/ngx/actions/ETI");
+    expect(secondaryIndexHref("GSE", "GSE_CI")).toBe("/marches/gse/indices/GSE_CI");
+    expect(ngxChartApiPath("ETI", "1A", "1D", "GSE")).toBe("/api/ngx/charts/ETI?range=1A&interval=1D&exchange=GSE");
+    expect(ngxSymbolHref("GSE_CI", "index", "GSE")).toBe("/marches/gse/indices/GSE_CI");
+  });
+});
+
 describe("drapeaux de liquidité", () => {
   it("absents quand la place ne les publie pas", () => {
     expect(listingLiquidityOf({})).toBeNull();

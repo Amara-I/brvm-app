@@ -2,7 +2,11 @@
 
 // Comparaison multi-titres — porté depuis le dashboard marché vers la fiche société.
 
-import type { LiveMarketCode } from "@/lib/markets/registry";
+import { MARKET_REGISTRY, isPrimaryMarket, type LiveMarketCode } from "@/lib/markets/registry";
+import { liveMarketCurrencyKeySuffix } from "@/lib/markets/secondary-market";
+import type { TFunc } from "@/lib/i18n/create-i18n";
+
+type MessagePath = Parameters<TFunc>[0];
 import { useEffect, useMemo, useState } from "react";
 import {
   ResponsiveContainer,
@@ -84,6 +88,7 @@ export default function CompanyComparisonPanel({
   market?: LiveMarketCode;
 }) {
   const { t, format, labels, locale } = useI18n();
+  const currencySuffix = liveMarketCurrencyKeySuffix(market);
   const nd = t("common.nd");
 
   const defaultPeers = useMemo(() => {
@@ -157,8 +162,8 @@ export default function CompanyComparisonPanel({
     }> = [
       {
         id: "price",
-        french: market === "NGX" ? "Cours actuel (NGN)" : "Cours actuel (FCFA)",
-        label: t(market === "NGX" ? "company.comparison.priceNgn" : "company.comparison.price"),
+        french: `Cours actuel (${isPrimaryMarket(market) ? "FCFA" : MARKET_REGISTRY[market].currency.code})`,
+        label: t(`company.comparison.price${currencySuffix ?? ""}` as MessagePath),
         fn: (m) => format.number(m.currentPrice),
         c: C.text,
       },
@@ -231,7 +236,8 @@ export default function CompanyComparisonPanel({
         label: t("company.comparison.mktcap"),
         fn: (_m, co) => {
           if (!(co.mktcap > 0)) return nd;
-          if (market === "NGX") return t("company.comparison.mktcapValueNgn", { value: format.number(co.mktcap) });
+          if (currencySuffix)
+            return t(`company.comparison.mktcapValue${currencySuffix}` as MessagePath, { value: format.number(co.mktcap) });
           if (locale === "fr") return `${co.mktcap} Mds`;
           return t("company.comparison.mktcapValue", { value: format.number(co.mktcap) });
         },
