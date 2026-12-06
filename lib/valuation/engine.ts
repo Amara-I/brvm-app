@@ -20,6 +20,11 @@ import type { FairValue, ValuationCompanyInput, ValuationConfidence, ValuationRe
 
 /** Écart max / min des méthodes au-delà duquel la fiabilité n'est plus « haute ». */
 export const MAX_METHOD_DISPERSION = 3;
+/**
+ * Méthode complémentaire écartée si sa valeur s'éloigne du cours de plus de ce facteur
+ * (donnée incohérente : PER historique mal saisi, base de titres différente…).
+ */
+export const OTHER_METHOD_MAX_DEVIATION = 4;
 
 function finite(x: number | null | undefined): x is number {
   return x != null && Number.isFinite(x);
@@ -168,7 +173,15 @@ export function evaluateCompany(
   const fairValues: FairValue[] = [];
   if (gn.value != null) fairValues.push({ method: "GRAHAM_CAL", value: gn.value });
   for (const fv of input.otherFairValues) {
-    if (finite(fv.value) && fv.value > 0 && fv.method !== "GRAHAM_CAL") fairValues.push(fv);
+    if (!finite(fv.value) || fv.value <= 0 || fv.method === "GRAHAM_CAL") continue;
+    if (price != null) {
+      const dev = fv.value / price;
+      if (dev > OTHER_METHOD_MAX_DEVIATION || dev < 1 / OTHER_METHOD_MAX_DEVIATION) {
+        warnings.push("method_outlier_excluded");
+        continue;
+      }
+    }
+    fairValues.push(fv);
   }
   const consensus = median(fairValues.map((f) => f.value));
   const consensusRatio = consensus != null && price != null ? price / consensus : null;

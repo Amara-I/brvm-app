@@ -392,3 +392,15 @@ describe("configuration", () => {
     expect(DEFAULT_VALUATION_CONFIG.weights.valuation).toBe(0.45);
   });
 });
+
+describe("méthodes complémentaires aberrantes", () => {
+  it("une juste valeur à plus de 4× (ou moins de ¼) du cours est écartée", () => {
+    const r = evaluateCompany(
+      company({ otherFairValues: [{ method: "HIST_PE", value: 100 }, { method: "DIVIDEND", value: 5000 }] }),
+      calib(22.5),
+      CFG,
+    );
+    expect(r.details.fairValues.map((f) => f.method)).toEqual(["GRAHAM_CAL"]);
+    expect(r.warnings).toContain("method_outlier_excluded");
+  });
+});
