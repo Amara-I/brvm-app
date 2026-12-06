@@ -3,6 +3,10 @@
 // Fiche société premium — alignée captures OuestBourse (étape 20).
 
 import CompanyMark from "@/components/ui/CompanyMark";
+import GrahamValuationSection from "@/components/valuation/GrahamValuationSection";
+import ValuationScoreCompare from "@/components/valuation/ValuationScoreCompare";
+import { toValuationLite, valuationScoreForRow } from "@/lib/valuation/view";
+import type { CompanyValuationProp } from "@/lib/valuation/sheet";
 import LockedTeaser from "@/components/entitlements/LockedTeaser";
 import { isLockedChartRange } from "@/lib/entitlements/chart-cap";
 import ScoreBadge from "@/components/ui/ScoreBadge";
@@ -216,6 +220,7 @@ export default function CompanySheetClient({
   gatedVisitor = false,
   initialTab,
   preferredPortfolioType = null,
+  valuation,
 }: {
   payload: CompanySheetPayload;
   isAuthenticated?: boolean;
@@ -230,6 +235,8 @@ export default function CompanySheetClient({
    * Croissance s'applique. Le stockage n'est ni lu ni effacé.
    */
   preferredPortfolioType?: PortfolioTypeId | null;
+  /** Score valorisation (Graham calibré). Absent = visiteur restreint ; result null = indisponible. */
+  valuation?: CompanyValuationProp;
 }) {
   const { t, format, labels, locale } = useI18n();
   const nd = t("common.nd");
@@ -442,6 +449,14 @@ export default function CompanySheetClient({
   const quote = series[series.length - 1];
   const quotePrev = series.length >= 2 ? series[series.length - 2] : null;
   const price = quote && quote.value > 0 ? quote.value : metrics.currentPrice || 0;
+  const valuationResult = valuation?.result ?? null;
+  const valuationScore = useMemo(
+    () =>
+      valuation && valuationResult
+        ? valuationScoreForRow(toValuationLite(valuationResult), metrics, valuation.weights)
+        : null,
+    [valuation, valuationResult, metrics]
+  );
   const seriesChg =
     quote && quotePrev && quotePrev.value > 0
       ? Math.round(((quote.value - quotePrev.value) / quotePrev.value) * 10000) / 100
@@ -1544,6 +1559,16 @@ export default function CompanySheetClient({
                   })}
                 </p>
                 <p className={styles.sideNote}>{t("company.signal.scoreVsTiming", { score: metrics.score })}</p>
+                {valuation !== undefined ? (
+                  <ValuationScoreCompare
+                    classicScore={metrics.score}
+                    classicSignal={metrics.signal.label}
+                    classicConfidence={metrics.confidence}
+                    valuation={valuationScore}
+                    valuationConfidence={valuationResult?.confidence ?? "unavailable"}
+                    onSeeDetail={() => setTab("fundamental")}
+                  />
+                ) : null}
                 {initialAnalysis.liquidity.warningFr ? (
                   <p className={styles.warningNote} role="status">
                     {locale === "en" ? initialAnalysis.liquidity.warningEn : initialAnalysis.liquidity.warningFr}
@@ -1677,6 +1702,16 @@ export default function CompanySheetClient({
       {resolvedTab === "fundamental" && (
         <>
         {gatedVisitor ? <LockedTeaser body={t("entitlements.fundamental")} callbackUrl={`/actions/${company.ticker}`} /> : null}
+        {!gatedVisitor && valuation !== undefined ? (
+          <GrahamValuationSection
+            result={valuationResult}
+            score={valuationScore}
+            price={price > 0 ? price : null}
+            currency="XOF"
+            asOf={valuation?.asOf ?? null}
+            referenceYieldConfigured={valuation?.referenceYieldConfigured ?? false}
+          />
+        ) : null}
         <FundamentalAnalysisPanel
           slice={{
             company,

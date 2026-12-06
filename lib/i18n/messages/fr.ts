@@ -17,6 +17,7 @@ import { tools } from "./parts/fr/tools";
 import { scoreSignal } from "./parts/fr/score-signal";
 import { entitlements } from "./parts/fr/entitlements";
 import { boursebot } from "./parts/fr/boursebot";
+import { valuation } from "./parts/fr/valuation";
 
 export const fr = {
   common,
@@ -38,6 +39,7 @@ export const fr = {
   scoreSignal,
   entitlements,
   boursebot,
+  valuation,
 } as const;
 
 export type Messages = typeof fr;

@@ -1,0 +1,281 @@
+/* Score valorisation & section « Valorisation Graham » — thème sombre / or de la fiche. */
+
+.compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.compareTile {
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  background: var(--c-elevated, var(--c-panel));
+  padding: 10px 12px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.compareTileActive {
+  composes: compareTile;
+  border-color: var(--c-gold);
+  box-shadow: inset 0 0 0 1px var(--c-gold-soft, transparent);
+}
+
+.compareLabel {
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c-textdim);
+  cursor: help;
+}
+
+.compareValue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.compareNote {
+  margin: 8px 0 0;
+  font-size: 0.72rem;
+  color: var(--c-textdim);
+  line-height: 1.45;
+}
+
+.linkBtn {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-gold);
+  font-size: 0.78rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.linkBtn:hover {
+  text-decoration: underline;
+}
+
+.nd {
+  font-size: 0.78rem;
+  color: var(--c-textdim);
+}
+
+/* Section Graham */
+
+.section {
+  background: var(--c-panel);
+  border: 1px solid var(--c-border);
+  border-top: 2px solid var(--c-gold);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--c-gold);
+}
+
+.lead {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--c-textdim);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  border: 1px solid var(--c-border);
+  color: var(--c-text);
+  white-space: nowrap;
+}
+
+.pillUp {
+  composes: pill;
+  color: var(--c-green);
+  border-color: var(--c-green);
+  background: var(--c-green-soft, transparent);
+}
+
+.pillDown {
+  composes: pill;
+  color: var(--c-red);
+  border-color: var(--c-red);
+  background: var(--c-red-soft, transparent);
+}
+
+.pillFlat {
+  composes: pill;
+  color: var(--c-gold);
+  border-color: var(--c-golddim, var(--c-gold));
+  background: var(--c-gold-soft, transparent);
+}
+
+.pillMuted {
+  composes: pill;
+  color: var(--c-textdim);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.cell {
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm, 8px);
+  padding: 10px 12px;
+  min-width: 0;
+  background: var(--c-inset, transparent);
+}
+
+.cellLabel {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--c-textdim);
+}
+
+.cellValue {
+  margin-top: 4px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--c-text);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.cellHint {
+  margin-top: 2px;
+  font-size: 0.7rem;
+  color: var(--c-textdim);
+}
+
+.tip {
+  cursor: help;
+  border-bottom: 1px dotted var(--c-textdim);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.subTitle {
+  margin: 0 0 6px;
+  font-size: 0.82rem;
+  color: var(--c-text);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.8rem;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--c-border);
+  color: var(--c-text);
+}
+
+.list li strong {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.statusPass {
+  color: var(--c-green);
+}
+
+.statusFail {
+  color: var(--c-red);
+}
+
+.statusDormant {
+  color: var(--c-textdim);
+}
+
+.note {
+  margin: 12px 0 0;
+  font-size: 0.72rem;
+  color: var(--c-textdim);
+  line-height: 1.45;
+}
+
+.warn {
+  margin: 10px 0 0;
+  font-size: 0.76rem;
+  color: var(--c-gold);
+}
+
+/* Bascule Score classique / Score valorisation */
+
+.toggle {
+  display: inline-flex;
+  border: 1px solid var(--c-border);
+  border-radius: 999px;
+  padding: 2px;
+  background: var(--c-panel);
+}
+
+.toggleBtn {
+  border: 0;
+  background: none;
+  color: var(--c-textdim);
+  font-size: 0.76rem;
+  padding: 4px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.toggleBtnActive {
+  composes: toggleBtn;
+  background: var(--c-gold);
+  color: var(--c-bg);
+  font-weight: 600;
+}
+
+@media (max-width: 520px) {
+  .compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
