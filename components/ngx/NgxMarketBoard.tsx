@@ -1,6 +1,6 @@
 "use client";
 
-// Tableau « vue d'ensemble » NGX : même présentation et mêmes comportements que le tableau BRVM
+// Tableau « vue d'ensemble » d'une place secondaire (NGX, GSE…) : même présentation et mêmes comportements que le tableau BRVM
 // (components/marche/MarketBoardClient.tsx) — mêmes styles, même en-tête à menus de tri (ColumnFilterRow),
 // même sélecteur de période sur l'Aperçu (HorizonSelect + filterSeriesByHorizon), même pagination.
 // Seules différences : « Cours FCFA » à la place de « Rend. div. », cours et capitalisation en naira,
@@ -17,7 +17,10 @@ import ConfidenceDot from "@/components/ui/ConfidenceDot";
 import ScoreSignalLegend from "@/components/ui/ScoreSignalLegend";
 import HorizonSelect from "@/components/marche/HorizonSelect";
 import MarketSparkline from "@/components/marche/MarketSparkline";
-import { useI18n } from "@/components/i18n/I18nProvider";
+import { useMarketI18n } from "@/components/markets/useMarketI18n";
+import ListingLiquidityBadge from "@/components/markets/ListingLiquidityBadge";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import CompanyMark from "@/components/ui/CompanyMark";
 import NgxExpandedPanel from "@/components/ngx/NgxExpandedPanel";
 import { trackFeature } from "@/components/analytics/track-client";
@@ -37,9 +40,18 @@ export type { NgxBoardRow };
 
 type SortBy = "score" | "mktcap" | "price" | "perf";
 
-export default function NgxMarketBoard({ rows, gatedVisitor = false }: { rows: NgxBoardRow[]; gatedVisitor?: boolean }) {
-  const { t, format, labels } = useI18n();
-  const pageKey = "ouestbourse:marche:ngx";
+export default function NgxMarketBoard({
+  rows,
+  gatedVisitor = false,
+  market = "NGX",
+}: {
+  rows: NgxBoardRow[];
+  gatedVisitor?: boolean;
+  market?: SecondaryMarketCode;
+}) {
+  const { t, format, labels } = useMarketI18n(market);
+  const currency = MARKET_REGISTRY[market].currency;
+  const pageKey = `ouestbourse:marche:${MARKET_REGISTRY[market].routes.slug}`;
   const [query, setQuery] = usePersistedState(`${pageKey}:query`, "");
   const [sectorFilter, setSectorFilter] = usePersistedState(`${pageKey}:sector`, "");
   const [sortBy, setSortBy] = usePersistedState<SortBy>(`${pageKey}:sort`, "score");
@@ -109,15 +121,16 @@ export default function NgxMarketBoard({ rows, gatedVisitor = false }: { rows: N
 
   const toggleRow = (ticker: string) => {
     setExpanded((cur) => (cur === ticker ? null : ticker));
-    trackFeature("marche", "ngx_expand_row");
+    trackFeature("marche", `${MARKET_REGISTRY[market].routes.slug}_expand_row`);
   };
   const handleHorizon = (next: MarketHorizon) => {
     setHorizon(next);
-    trackFeature("marche", `ngx_horizon:${next}`);
+    trackFeature("marche", `${MARKET_REGISTRY[market].routes.slug}_horizon:${next}`);
   };
 
-  const naira = (v: number | null) => (v == null ? "N/D" : format.money(v, "NGN"));
-  const cap = (v: number | null) => (v == null || !(v > 0) ? "N/D" : t("market.capCurrency", { amount: format.number(v), currency: "₦" }));
+  const naira = (v: number | null) => (v == null ? "N/D" : format.money(v, currency.code));
+  const cap = (v: number | null) =>
+    v == null || !(v > 0) ? "N/D" : t("market.capCurrency", { amount: format.number(v), currency: currency.symbol });
   const fcfa = (v: number | null) => (v == null || !(v > 0) ? "N/D" : format.money(v, "XOF"));
   const signalTitle = (r: NgxBoardRow) =>
     r.signal && r.confidence
@@ -227,7 +240,7 @@ export default function NgxMarketBoard({ rows, gatedVisitor = false }: { rows: N
                           }}
                         />
                         <span className="ob-ticker-with-mark">
-                          <CompanyMark ticker={r.ticker} name={r.name} size={24} market="NGX" />
+                          <CompanyMark ticker={r.ticker} name={r.name} size={24} market={market} />
                           <span className={styles.ticker}>{r.ticker}</span>
                         </span>
                       </td>
@@ -248,7 +261,10 @@ export default function NgxMarketBoard({ rows, gatedVisitor = false }: { rows: N
                           </span>
                         </div>
                       </td>
-                      <td className={styles.num}>{naira(r.close)}</td>
+                      <td className={styles.num}>
+                        {naira(r.close)}
+                        <ListingLiquidityBadge liquidity={r.liquidity} />
+                      </td>
                       <td className={styles.num} style={{ color: C.gold }}>
                         {cap(r.marketCapBn)}
                       </td>
@@ -273,7 +289,7 @@ export default function NgxMarketBoard({ rows, gatedVisitor = false }: { rows: N
                     {open && (
                       <tr className={styles.detailRow}>
                         <td colSpan={COL_COUNT}>
-                          <NgxExpandedPanel row={r} />
+                          <NgxExpandedPanel row={r} market={market} />
                         </td>
                       </tr>
                     )}

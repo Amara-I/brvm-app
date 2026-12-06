@@ -7,6 +7,8 @@
 
 import { useEffect, type ReactNode } from "react";
 import { useI18n } from "@/components/i18n/I18nProvider";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { trackFeature } from "@/components/analytics/track-client";
 import { NGX_SHEET_TABS, normalizeNgxSheetTab, ngxSheetTabFromHash, type NgxSheetTabKey } from "@/lib/ui/company-sheet-tabs";
 import { usePersistedState } from "@/lib/ui/use-persisted-state";
@@ -15,12 +17,15 @@ import styles from "@/components/actions/CompanySheet.module.css";
 export default function NgxSheetTabs({
   ticker,
   panels,
+  market = "NGX",
 }: {
   ticker: string;
   panels: Record<NgxSheetTabKey, ReactNode>;
+  market?: SecondaryMarketCode;
 }) {
   const { t } = useI18n();
-  const [tab, setTab] = usePersistedState<string>(`ouestbourse:ngx-sheet:${ticker}:tab`, "overview");
+  const slug = MARKET_REGISTRY[market].routes.slug;
+  const [tab, setTab] = usePersistedState<string>(`ouestbourse:${slug}-sheet:${ticker}:tab`, "overview");
   const active = normalizeNgxSheetTab(tab);
 
   useEffect(() => {
@@ -40,7 +45,7 @@ export default function NgxSheetTabs({
     const onTab = (event: Event) => {
       const next = normalizeNgxSheetTab(String((event as CustomEvent).detail ?? ""));
       setTab(next);
-      trackFeature("company_sheet", `ngx-tab:${next}`);
+      trackFeature("company_sheet", `${slug}-tab:${next}`);
       window.scrollTo({ top: Math.max(0, (document.getElementById("ngx-tab-charts")?.getBoundingClientRect().top ?? 0) + window.scrollY - 80) });
     };
     window.addEventListener("ouestbourse:ngx-sheet-tab", onTab);
@@ -62,7 +67,7 @@ export default function NgxSheetTabs({
             data-testid={`ngx-tab-${def.key}`}
             onClick={() => {
               setTab(def.key);
-              trackFeature("company_sheet", `ngx-tab:${def.key}`);
+              trackFeature("company_sheet", `${slug}-tab:${def.key}`);
             }}
           >
             {t(`company.tabs.${def.key}`)}

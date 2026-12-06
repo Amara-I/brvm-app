@@ -69,6 +69,14 @@ const INSURANCE_TICKERS = new Set([
   "WAPIC",
 ]);
 
+/** Banques et assureurs d'une autre place (même taxonomie de familles). */
+const OTHER_MARKET_GROUPS: Record<string, { banks: ReadonlySet<string>; insurers: ReadonlySet<string> }> = {
+  GSE: {
+    banks: new Set(["ACCESS", "ADB", "CAL", "EGH", "ETI", "FAB", "GCB", "RBGH", "SCB", "SCBPREF", "SOGEGH"]),
+    insurers: new Set(["EGL", "SIC"]),
+  },
+};
+
 const BY_SECTOR_SLUG: Record<string, NgxSectorGroup> = {
   agriculture: "AGRICULTURE",
   conglomerates: "CONGLOMERATES",
@@ -112,11 +120,14 @@ export function parseNgxSectorGroupSlug(value: string | null | undefined): NgxSe
   return NGX_SECTOR_GROUPS.find((group) => ngxSectorGroupSlug(group) === normalized) ?? null;
 }
 
-/** Famille sectorielle propre d'un titre NGX. Secteur inconnu → OTHER. */
-export function ngxSectorGroup(ticker: string, sectorSlugOrName: string): NgxSectorGroup {
+/** Famille sectorielle propre d'un titre (NGX par défaut ; `market` = autre place). Secteur inconnu → OTHER. */
+export function ngxSectorGroup(ticker: string, sectorSlugOrName: string, market = "NGX"): NgxSectorGroup {
   const t = ticker.trim().toUpperCase();
-  if (BANK_TICKERS.has(t)) return "BANKING";
-  if (INSURANCE_TICKERS.has(t)) return "INSURANCE";
+  const other = OTHER_MARKET_GROUPS[market.toUpperCase()];
+  const banks: ReadonlySet<string> = other?.banks ?? BANK_TICKERS;
+  const insurers: ReadonlySet<string> = other?.insurers ?? INSURANCE_TICKERS;
+  if (banks.has(t)) return "BANKING";
+  if (insurers.has(t)) return "INSURANCE";
   return BY_SECTOR_SLUG[sectorSlug(sectorSlugOrName)] ?? "OTHER";
 }
 

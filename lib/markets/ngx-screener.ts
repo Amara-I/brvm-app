@@ -4,7 +4,8 @@
 // des opérations sur titres) ; à défaut, de la série canonique présentée.
 
 import { prisma } from "@/lib/prisma";
-import { cachedLoader, NGX_MARKET_REVALIDATE_S, NGX_MARKET_TAG } from "@/lib/cache/market-cache";
+import { marketCachedLoader } from "@/lib/cache/market-cache";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { adjustSeries, adjustmentFingerprint } from "@/lib/corporate-actions/adjust";
 import { actionsByTicker } from "@/lib/corporate-actions/load";
 import { presentCompanyCloses } from "@/lib/corporate-actions/present-series";
@@ -60,6 +61,7 @@ export interface NgxScreenerData {
 const ONE_YEAR_MS = 400 * 24 * 3600 * 1000;
 
 async function loadSeries(
+  market: SecondaryMarketCode,
   rows: Array<{ id: string; ticker: string }>,
   closes: Map<string, number | null>,
   withSparks: boolean,
@@ -70,19 +72,19 @@ async function loadSeries(
   const [cached, cachedSpark, actions] = await Promise.all([
     prisma.chartSeries
       .findMany({
-        where: { kind: "COMPANY", exchange: "NGX", rangeKey: "1A" },
+        where: { kind: "COMPANY", exchange: market, rangeKey: "1A" },
         select: { symbol: true, points: true, pointCount: true, meta: true },
       })
       .catch(() => []),
     withSparks
       ? prisma.chartSeries
           .findMany({
-            where: { kind: "COMPANY", exchange: "NGX", rangeKey: "SPARK" },
+            where: { kind: "COMPANY", exchange: market, rangeKey: "SPARK" },
             select: { symbol: true, points: true, pointCount: true, meta: true },
           })
           .catch(() => [])
       : Promise.resolve([]),
-    actionsByTicker("NGX").catch(() => new Map()),
+    actionsByTicker(market).catch(() => new Map()),
   ]);
   const adjusted = (row: { symbol: string; points: unknown; meta: unknown }) => {
     const acts = actions.get(row.symbol) ?? [];
@@ -128,18 +130,21 @@ async function loadSeries(
       }))
       .filter((p) => p.value > 0);
     if (raw.length === 0) continue;
-    const presented = await presentCompanyCloses(prisma, r.id, r.ticker, raw);
+    const presented = await presentCompanyCloses(prisma, r.id, r.ticker, raw, market);
     out.set(r.ticker, presented.points);
   }
   return { series: out, spark };
 }
 
 /** `withSparks` : charge aussi les séries d'aperçu (vue d'ensemble NGX uniquement ; le screener n'en a pas besoin). */
-async function loadNgxScreenerUncached(opts: { withSparks?: boolean; fresh?: boolean } = {}): Promise<NgxScreenerData> {
+async function loadNgxScreenerUncached(
+  market: SecondaryMarketCode,
+  opts: { withSparks?: boolean; fresh?: boolean } = {},
+): Promise<NgxScreenerData> {
   const today = new Date().toISOString().slice(0, 10);
-  const { rows, universe } = await (opts.fresh ? loadNgxUniverseFresh() : loadNgxUniverse());
+  const { rows, universe } = await (opts.fresh ? loadNgxUniverseFresh(market) : loadNgxUniverse(market));
   const closes = new Map(universe.map((c) => [c.ticker, c.close] as const));
-  const { series: seriesByTicker, spark: sparkByTicker } = await loadSeries(rows, closes, opts.withSparks === true);
+  const { series: seriesByTicker, spark: sparkByTicker } = await loadSeries(market, rows, closes, opts.withSparks === true);
   const universeMetrics = universe.map((c) => ({ c, m: computeCompanyMetrics(c, today) }));
 
   const out: NgxScreenerRow[] = universe.map((company, i) => {
@@ -169,7 +174,7 @@ async function loadNgxScreenerUncached(opts: { withSparks?: boolean; fresh?: boo
       name: cleanNgxName(company.name),
       sectorSlug: company.sectorSlug,
       sectorName: company.sectorName,
-      sectorGroup: ngxSectorGroup(company.ticker, company.sectorSlug || company.sectorName),
+      sectorGroup: ngxSectorGroup(company.ticker, company.sectorSlug || company.sectorName, market),
       close: company.close,
       marketCapBn: m.marketCapBn,
       per: m.per,
@@ -187,7 +192,7 @@ async function loadNgxScreenerUncached(opts: { withSparks?: boolean; fresh?: boo
       overall: score.overall,
       policies: Object.fromEntries(PORTFOLIO_TYPE_IDS.map((t) => [t, policyScore(score, t).score])) as Record<PortfolioTypeId, number | null>,
       pillars: Object.fromEntries(NGX_PILLAR_KEYS.map((k) => [k, score.pillars[k].score])) as Record<NgxPillarKey, number | null>,
-      technical: ngxTechnicalSignal(series),
+      technical: ngxTechnicalSignal(series, market),
     };
   });
 
@@ -223,16 +228,18 @@ export function rankedByOverall(rows: NgxScreenerRow[]): NgxScreenerRow[] {
     .sort((a, b) => (b.overall ?? 0) - (a.overall ?? 0) || (b.marketCapBn ?? 0) - (a.marketCapBn ?? 0));
 }
 
-const loadNgxScreenerCached = cachedLoader(loadNgxScreenerUncached, ["ngx-screener-v1"], {
-  revalidate: NGX_MARKET_REVALIDATE_S,
-  tags: [NGX_MARKET_TAG],
-});
+const loadNgxScreenerCached = marketCachedLoader(loadNgxScreenerUncached, "ngx-screener-v2");
 
 /**
- * Mis en cache 10 min (une entrée avec aperçus, une sans), invalidé après chaque ingestion NGX.
- * `fresh: true` relit la base sans cache (juste après une ingestion).
+ * Mis en cache 10 min (une entrée avec aperçus, une sans, par place), invalidé après chaque ingestion
+ * de la place. `fresh: true` relit la base sans cache (juste après une ingestion).
  */
-export function loadNgxScreener(opts: { withSparks?: boolean; fresh?: boolean } = {}): Promise<NgxScreenerData> {
+export function loadNgxScreener(
+  opts: { withSparks?: boolean; fresh?: boolean; market?: SecondaryMarketCode } = {},
+): Promise<NgxScreenerData> {
   const withSparks = opts.withSparks === true;
-  return opts.fresh ? loadNgxScreenerUncached({ withSparks, fresh: true }) : loadNgxScreenerCached({ withSparks });
+  const market = opts.market ?? "NGX";
+  return opts.fresh
+    ? loadNgxScreenerUncached(market, { withSparks, fresh: true })
+    : loadNgxScreenerCached(market, { withSparks });
 }

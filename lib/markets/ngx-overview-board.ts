@@ -23,11 +23,24 @@ export interface NgxMarketKpis {
 }
 
 export interface NgxOverviewBoardPayload {
+  /** Place de la vue d'ensemble (absente = NGX, réponses historiques). */
+  market?: string;
   rows: NgxBoardRow[];
   sessionDate: string | null;
   kpis: NgxMarketKpis;
   indices: MarketIndexSnapshot[];
   sourceLabel: string | null;
+  /** ETF de la place (niveau indice) : ticker, nom, cours, variation, FCFA. */
+  etfs?: NgxEtfRow[];
+}
+
+export interface NgxEtfRow {
+  ticker: string;
+  name: string;
+  close: number | null;
+  changePercent: number | null;
+  fcfa: number | null;
+  sessionDate: string | null;
 }
 
 export function isNgxBuySignal(label: string | null | undefined): boolean {
@@ -55,10 +68,10 @@ export function computeNgxMarketKpis(
   };
 }
 
-/** NGX ASI en tête, puis les autres indices principaux, puis le reste. */
-export function orderNgxIndices(indices: MarketIndexSnapshot[]): MarketIndexSnapshot[] {
+/** Indice phare en tête (NGX ASI par défaut), puis les autres indices principaux, puis le reste. */
+export function orderNgxIndices(indices: MarketIndexSnapshot[], headlineCode = "NGX_ASI"): MarketIndexSnapshot[] {
   const rank = (row: MarketIndexSnapshot) => {
-    if (row.code.toUpperCase() === "NGX_ASI") return 0;
+    if (row.code.toUpperCase() === headlineCode) return 0;
     return resolveIndexCatalog(row.code, row.name).family === "principal" ? 1 : 2;
   };
   return [...indices].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "fr"));
@@ -89,6 +102,7 @@ export function toNgxBoardRows(
       signal: stat?.technical?.signal ?? null,
       confidence: stat?.technical?.confidence ?? null,
       illiquid: stat?.technical?.illiquid ?? false,
+      liquidity: row.liquidity ?? null,
     };
   });
 }

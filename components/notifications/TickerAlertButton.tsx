@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import type { TFunc } from "@/lib/i18n/create-i18n";
 import { localizeSharedApiMessage } from "@/lib/i18n/localize-api";
-import { chartMarketConfig, type ChartMarket } from "@/lib/charts/chart-market";
+import { chartMarketConfig, ngxSymbolHref, type ChartMarket } from "@/lib/charts/chart-market";
+import { isPrimaryMarket } from "@/lib/markets/registry";
 import { BRVM_DAILY_COLLAR_PCT } from "@/lib/notifications/types";
 import styles from "./TickerAlertButton.module.css";
 
@@ -41,7 +42,8 @@ export default function TickerAlertButton({
   label?: string;
 }) {
   const { t, format, labels } = useI18n();
-  const isNgx = market === "NGX";
+  /** Place secondaire (NGX, GSE…) : cours à décimales, fiche sous `/marches/{slug}`. */
+  const isNgx = !isPrimaryMarket(market);
   const marketCfg = chartMarketConfig(market);
   const toTarget = (value: number) =>
     isNgx ? value.toFixed(marketCfg.priceDecimals) : String(Math.round(value));
@@ -83,7 +85,7 @@ export default function TickerAlertButton({
 
   if (!isAuthenticated) {
     const callback =
-      loginCallbackPath ?? (isNgx ? `/marches/ngx/actions/${encodeURIComponent(ticker)}` : `/actions/${ticker}`);
+      loginCallbackPath ?? (isNgx ? ngxSymbolHref(ticker, "company", market) : `/actions/${ticker}`);
     return (
       <Link
         href={`/connexion?callbackUrl=${encodeURIComponent(callback)}`}

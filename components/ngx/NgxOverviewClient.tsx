@@ -1,6 +1,6 @@
 "use client";
 
-// Vue d'ensemble NGX : même en-tête et mêmes mécaniques d'actualisation que la BRVM
+// Vue d'ensemble d'une place secondaire (NGX, GSE…) : même en-tête et mêmes mécaniques d'actualisation que la BRVM
 // (components/marche/MarketBoardClient.tsx) — bouton « Actualiser les cours »,
 // relecture au plus toutes les 10 minutes (onglet visible, y compris au retour), données relues en base
 // sans re-scraper. L'ingestion officielle est déclenchée par le bouton et par
@@ -13,7 +13,8 @@ import ngxStyles from "@/components/ngx/NgxMarket.module.css";
 import NgxMarketBoard from "@/components/ngx/NgxMarketBoard";
 import type { NgxBoardRow } from "@/lib/markets/ngx-board-row";
 import EmptyState from "@/components/ui/EmptyState";
-import { useI18n } from "@/components/i18n/I18nProvider";
+import { useMarketI18n } from "@/components/markets/useMarketI18n";
+import NgxEtfStrip from "@/components/ngx/NgxEtfStrip";
 import { translateDataSourceLabel } from "@/components/marche/market-copy";
 import { getExchange } from "@/lib/markets/african-exchanges";
 import {
@@ -26,6 +27,8 @@ import { preserveScrollDuring } from "@/lib/ui/scroll-restoration";
 import { useThrottledPoll } from "@/lib/ui/use-throttled-poll";
 import { useLiveQuotes } from "@/lib/ui/use-live-quotes";
 import type { LatestQuote } from "@/lib/quotes/types";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import { secondaryIndexHref, type SecondaryMarketCode } from "@/lib/markets/secondary-market";
 
 const NUMERIC_DATE: Intl.DateTimeFormatOptions = {
   day: "2-digit",
@@ -45,15 +48,20 @@ function formatSessionDate(
 export interface NgxOverviewClientProps {
   initial: NgxOverviewBoardPayload;
   gatedVisitor?: boolean;
+  /** Place affichée (NGX par défaut). */
+  market?: SecondaryMarketCode;
 }
 
-export default function NgxOverviewClient({ initial, gatedVisitor = false }: NgxOverviewClientProps) {
-  const { t, format } = useI18n();
-  const exchange = getExchange("NGX");
+export default function NgxOverviewClient({ initial, gatedVisitor = false, market = "NGX" }: NgxOverviewClientProps) {
+  const { t, format } = useMarketI18n(market);
+  const exchange = getExchange(market);
+  const def = MARKET_REGISTRY[market];
+  const exchangeQuery = `exchange=${encodeURIComponent(market)}`;
   const [rows, setRows] = useState<NgxBoardRow[]>(initial.rows);
   const [kpis, setKpis] = useState<NgxMarketKpis>(initial.kpis);
   const [indices, setIndices] = useState<MarketIndexSnapshot[]>(initial.indices);
   const [sourceLabel, setSourceLabel] = useState(initial.sourceLabel);
+  const [etfs, setEtfs] = useState(initial.etfs ?? []);
   const [refreshing, setRefreshing] = useState(false);
   const [lastUpdate, setLastUpdate] = useState(() => formatSessionDate(initial.sessionDate, format));
 
@@ -63,6 +71,7 @@ export default function NgxOverviewClient({ initial, gatedVisitor = false }: Ngx
       setKpis(payload.kpis);
       setIndices(payload.indices);
       setSourceLabel(payload.sourceLabel);
+      setEtfs(payload.etfs ?? []);
       setLastUpdate(formatSessionDate(payload.sessionDate, format));
     },
     [format]
@@ -71,7 +80,7 @@ export default function NgxOverviewClient({ initial, gatedVisitor = false }: Ngx
   const reloadFromDb = useCallback(async () => {
     await preserveScrollDuring(async () => {
       try {
-        const res = await fetch("/api/market/ngx-board", { cache: "no-store" });
+        const res = await fetch(`/api/market/ngx-board?${exchangeQuery}`, { cache: "no-store" });
         const json = await res.json();
         if (json.ok && json.data) {
           applyPayload(json.data as NgxOverviewBoardPayload);
@@ -80,7 +89,7 @@ export default function NgxOverviewClient({ initial, gatedVisitor = false }: Ngx
         // best-effort : le prochain cycle ou Actualiser suffira
       }
     });
-  }, [applyPayload]);
+  }, [applyPayload, exchangeQuery]);
 
   // Relecture douce : au plus toutes les 10 min, onglet visible uniquement
   // (le cron quotidien et « Actualiser les cours » apportent les nouveaux cours).
@@ -112,13 +121,13 @@ export default function NgxOverviewClient({ initial, gatedVisitor = false }: Ngx
     },
     [format]
   );
-  useLiveQuotes({ market: "NGX", onChange: onLiveQuotes });
+  useLiveQuotes({ market, onChange: onLiveQuotes });
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
       await preserveScrollDuring(async () => {
-        const res = await fetch("/api/market/refresh-ngx-quotes", { method: "POST", cache: "no-store" });
+        const res = await fetch(`/api/market/refresh-ngx-quotes?${exchangeQuery}`, { method: "POST", cache: "no-store" });
         const json = await res.json();
         if (json.ok && json.data) {
           applyPayload(json.data as NgxOverviewBoardPayload);
@@ -128,7 +137,7 @@ export default function NgxOverviewClient({ initial, gatedVisitor = false }: Ngx
     } finally {
       setRefreshing(false);
     }
-  }, [applyPayload, markFresh]);
+  }, [applyPayload, markFresh, exchangeQuery]);
 
   return (
     <div className={styles.page} data-testid="ngx-overview">
@@ -143,19 +152,21 @@ export default function NgxOverviewClient({ initial, gatedVisitor = false }: Ngx
         avgYield={formatNgxAvgYield(kpis.avgYieldPercent)}
         indexPills={indices}
         currency={exchange.currency}
-        capCurrency="₦"
-        currencyLabel={t("market.exchange.ngxCurrency")}
+        capCurrency={def.currency.symbol}
+        currencyLabel={t("ngx.market.currencyLabel")}
         exchangeCode={exchange.code}
         exchangeName={exchange.name}
         region={exchange.region}
-        indexHref={(code) => `/marches/ngx/indices/${code}`}
-        indicesFallbackHref="/marches/ngx/indices"
+        indexHref={(code) => secondaryIndexHref(market, code)}
+        indicesFallbackHref={def.routes.indices}
       />
+
+      {etfs.length > 0 ? <NgxEtfStrip etfs={etfs} market={market} /> : null}
 
       {rows.length === 0 ? (
         <EmptyState title={t("ngx.market.emptyTitle")} body={t("ngx.market.emptyBody")} />
       ) : (
-        <NgxMarketBoard rows={rows} gatedVisitor={gatedVisitor} />
+        <NgxMarketBoard rows={rows} gatedVisitor={gatedVisitor} market={market} />
       )}
 
       <p className={ngxStyles.attribution}>

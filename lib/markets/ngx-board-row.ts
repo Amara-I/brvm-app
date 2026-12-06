@@ -4,17 +4,18 @@
 import type { NgxSparkPacked } from "@/lib/markets/ngx-spark";
 import type { NgxScoreMode } from "@/lib/ngx/score";
 import type { NgxOverviewConfidence, NgxSignal } from "@/lib/ngx/signal";
+import type { ListingLiquidity } from "@/lib/markets/listing-liquidity";
 
 export interface NgxBoardRow {
   ticker: string;
   name: string;
   sectorSlug: string;
   sectorLabel: string;
-  /** Dernier cours en naira, null = N/D. */
+  /** Dernier cours (devise de la place), null = N/D. */
   close: number | null;
   /** Variation du jour (%), null = N/D. */
   changePercent: number | null;
-  /** Capitalisation en milliards de naira, null = N/D. */
+  /** Capitalisation en milliards (devise de la place), null = N/D. */
   marketCapBn: number | null;
   /** Cours FCFA indicatif, null = N/D. */
   fcfa: number | null;
@@ -32,4 +33,6 @@ export interface NgxBoardRow {
   confidence: NgxOverviewConfidence | null;
   /** Titre peu liquide (analyse technique) : confiance basse. */
   illiquid?: boolean;
+  /** Suspension / séance sans échange publiées par la place (GSE) ; absent = non publié. */
+  liquidity?: ListingLiquidity | null;
 }

@@ -1,5 +1,5 @@
-// Données du graphe NGX : cours des sociétés (clôtures canoniques ajustées des splits)
-// et niveaux des indices NGX (ASI, NGX30, sectoriels…), lecture seule.
+// Données du graphe d'une place secondaire (NGX, GSE…) : cours des sociétés (clôtures
+// canoniques ajustées des splits) et niveaux des indices de la place, lecture seule.
 
 import { prisma } from "@/lib/prisma";
 import { loadLatestCanonicalIndexValues } from "@/lib/db/latest-canonical";
@@ -8,17 +8,22 @@ import type { ChartClosePoint } from "@/lib/charts/indicators";
 import { buildNgxChartPayload, type NgxChartPayloadQuery } from "@/lib/charts/ngx-chart-payload";
 import type { ChartUniverseItem } from "@/components/charts/ChartWorkbench";
 import { parseNgxProfileMeta } from "@/lib/ngx/fundamentals";
+import { MARKET_REGISTRY, isAuxiliaryIndexCode } from "@/lib/markets/registry";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 
-const NGX_FLAG = "🇳🇬";
 const INDEX_COLOR = "#D4A843";
 /** Un indice dont le dernier niveau a plus de 120 jours d'écart avec le plus récent est écarté de la comparaison. */
 const STALE_INDEX_DAYS = 120;
 
-export async function loadNgxChartPayload(rawSymbol: string, query: NgxChartPayloadQuery) {
+export async function loadNgxChartPayload(
+  rawSymbol: string,
+  query: NgxChartPayloadQuery,
+  market: SecondaryMarketCode = "NGX",
+) {
   const symbol = rawSymbol.toUpperCase();
 
   const company = await prisma.company.findFirst({
-    where: { ticker: symbol, exchange: "NGX", isActive: true },
+    where: { ticker: symbol, exchange: market, isActive: true },
     select: {
       id: true,
       ticker: true,
@@ -42,7 +47,7 @@ export async function loadNgxChartPayload(rawSymbol: string, query: NgxChartPayl
         volume: row.volume != null ? Number(row.volume) : null,
       }))
       .filter((point) => point.value > 0);
-    const presented = await presentCompanyCloses(prisma, company.id, company.ticker, raw);
+    const presented = await presentCompanyCloses(prisma, company.id, company.ticker, raw, market);
     return buildNgxChartPayload(
       {
         kind: "company",
@@ -61,7 +66,7 @@ export async function loadNgxChartPayload(rawSymbol: string, query: NgxChartPayl
   }
 
   const index = await prisma.marketIndex.findUnique({ where: { code: symbol } });
-  if (!index || index.exchange !== "NGX") return null;
+  if (!index || index.exchange !== market || isAuxiliaryIndexCode(index.code)) return null;
   const values = await prisma.marketIndexValue.findMany({
     where: { marketIndexId: index.id, isCanonical: true },
     orderBy: { date: "asc" },
@@ -76,7 +81,7 @@ export async function loadNgxChartPayload(rawSymbol: string, query: NgxChartPayl
       symbol: index.code,
       name: index.name,
       color: INDEX_COLOR,
-      sector: "NGX",
+      sector: MARKET_REGISTRY[market].label,
       series,
       actions: [],
       source: values[values.length - 1]?.source ?? null,
@@ -88,17 +93,20 @@ export async function loadNgxChartPayload(rawSymbol: string, query: NgxChartPayl
 }
 
 /**
- * Univers de comparaison NGX : indices d'abord (ASI en tête), puis les sociétés cotées.
+ * Univers de comparaison d'une place : indices d'abord (indice phare en tête), puis les titres cotés.
  * Les indices dont les niveaux ne sont plus publiés sont écartés.
  */
-export async function loadNgxChartUniverse(): Promise<ChartUniverseItem[]> {
+export async function loadNgxChartUniverse(market: SecondaryMarketCode = "NGX"): Promise<ChartUniverseItem[]> {
+  const def = MARKET_REGISTRY[market];
+  const headline = def.indices.headlineCode;
+  const flag = def.flag;
   const [indexRows, companies] = await Promise.all([
     prisma.marketIndex.findMany({
-      where: { exchange: "NGX" },
+      where: { exchange: market },
       select: { id: true, code: true, name: true },
     }),
     prisma.company.findMany({
-      where: { exchange: "NGX", isActive: true },
+      where: { exchange: market, isActive: true },
       select: { ticker: true, name: true, color: true, sector: { select: { name: true } } },
       orderBy: { ticker: "asc" },
     }),
@@ -110,7 +118,7 @@ export async function loadNgxChartUniverse(): Promise<ChartUniverseItem[]> {
     prisma,
     indexRows.map((row) => row.id)
   );
-  const indices = indexRows.map((row) => ({
+  const indices = indexRows.filter((row) => !isAuxiliaryIndexCode(row.code)).map((row) => ({
     code: row.code,
     name: row.name,
     values: (lastById.get(row.id) ?? []).map((v) => ({ date: v.date })),
@@ -126,8 +134,8 @@ export async function loadNgxChartUniverse(): Promise<ChartUniverseItem[]> {
       return d != null && newest - d <= STALE_INDEX_DAYS * 86_400_000;
     })
     .sort((a, b) => {
-      if (a.code === "NGX_ASI") return -1;
-      if (b.code === "NGX_ASI") return 1;
+      if (a.code === headline) return -1;
+      if (b.code === headline) return 1;
       return a.code.localeCompare(b.code);
     });
 
@@ -137,8 +145,8 @@ export async function loadNgxChartUniverse(): Promise<ChartUniverseItem[]> {
         ticker: row.code,
         name: row.name,
         color: INDEX_COLOR,
-        sector: "NGX",
-        countryFlag: NGX_FLAG,
+        sector: def.label,
+        countryFlag: flag,
         kind: "index",
       })
     ),
@@ -148,7 +156,7 @@ export async function loadNgxChartUniverse(): Promise<ChartUniverseItem[]> {
         name: row.name,
         color: row.color || INDEX_COLOR,
         sector: row.sector.name,
-        countryFlag: NGX_FLAG,
+        countryFlag: flag,
         kind: "company",
       })
     ),

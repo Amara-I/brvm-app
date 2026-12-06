@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { localizeApiMessage } from "./chart-locale";
-import { chartMarketConfig, type ChartMarket } from "@/lib/charts/chart-market";
+import { chartMarketConfig, ngxSymbolHref, type ChartMarket } from "@/lib/charts/chart-market";
+import { isPrimaryMarket } from "@/lib/markets/registry";
 import styles from "./ChartWorkbench.module.css";
 
 type AlertDirection = "ABOVE" | "BELOW";
@@ -38,7 +39,8 @@ export default function ChartAlertControls({
 }) {
   const { t, format, labels } = useI18n();
   const marketCfg = chartMarketConfig(market);
-  const isNgx = market === "NGX";
+  /** Place secondaire (NGX, GSE…) : cours à décimales, fiche sous `/marches/{slug}`. */
+  const isNgx = !isPrimaryMarket(market);
   const money = (value: number) => format.money(value, marketCfg.currency);
   const [open, setOpen] = useState(false);
   const [alerts, setAlerts] = useState<PriceAlertDto[]>([]);
@@ -191,7 +193,7 @@ export default function ChartAlertControls({
   if (!isAuthenticated) {
     const callback =
       loginCallbackPath ??
-      (isNgx ? `/marches/ngx/actions/${encodeURIComponent(ticker)}` : `/graphes?ticker=${encodeURIComponent(ticker)}`);
+      (isNgx ? ngxSymbolHref(ticker, "company", market) : `/graphes?ticker=${encodeURIComponent(ticker)}`);
     return (
       <Link
         href={`/connexion?callbackUrl=${encodeURIComponent(callback)}`}

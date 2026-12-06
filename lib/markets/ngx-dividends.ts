@@ -2,6 +2,7 @@
 // ajoute le rendement sur le dernier cours canonique et les dates ex / paiement quand elles existent.
 // Lecture seule. Une donnée absente reste null (affichée N/D), jamais estimée.
 
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { prisma } from "@/lib/prisma";
 import { loadLatestCanonicalPrice } from "@/lib/db/latest-canonical";
 import { isDatabaseUnavailable } from "@/lib/db/is-database-unavailable";
@@ -129,10 +130,10 @@ const EMPTY: NgxDividendsData = { rows: [], years: [], sectors: [], companies: 0
 
 const isoDay = (d: Date | null | undefined): string | null => (d ? d.toISOString().slice(0, 10) : null);
 
-export async function loadNgxDividends(): Promise<NgxDividendsData> {
+export async function loadNgxDividends(market: SecondaryMarketCode = "NGX"): Promise<NgxDividendsData> {
   try {
     const companies = await prisma.company.findMany({
-      where: { exchange: "NGX", isActive: true, dividends: { some: { amount: { gt: 0 } } } },
+      where: { exchange: market, isActive: true, dividends: { some: { amount: { gt: 0 } } } },
       select: {
         id: true,
         ticker: true,
@@ -151,7 +152,7 @@ export async function loadNgxDividends(): Promise<NgxDividendsData> {
         prisma,
         companies.map((c) => c.id)
       ),
-      actionsByTicker("NGX").catch(() => new Map<string, AdjustmentAction[]>()),
+      actionsByTicker(market).catch(() => new Map<string, AdjustmentAction[]>()),
     ]);
     const input: NgxDividendDbRow[] = companies.flatMap((c) => {
       const last = latestPrices.get(c.id);

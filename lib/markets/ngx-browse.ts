@@ -1,13 +1,19 @@
-// Lecture NGX pour les pages /marches/ngx. Aucun chiffre inventé :
-// une base vide produit des listes vides, affichées N/D côté UI.
+// Lecture d'une place secondaire (NGX, GSE…) pour les pages /marches/[code].
+// Aucun chiffre inventé : une base vide produit des listes vides, affichées N/D côté UI.
+// Les ETF (profileMeta.instrumentType = ETF) sont lus à part : ils s'affichent avec
+// les indices, jamais dans les listes de sociétés.
 
 import type { MarketIndexValue } from "@prisma/client";
 import type { ChartClosePoint } from "@/lib/charts/indicators";
 import { presentCompanyCloses } from "@/lib/corporate-actions/present-series";
 import { dataSourceLabel } from "@/lib/api/data-source-label";
-import { indicativeFcfa, latestEurNgnRate, type EurNgnRate } from "@/lib/markets/fx";
+import { indicativeFcfa, latestEurCrossRate, type EurCrossRate } from "@/lib/markets/fx";
 import { prisma } from "@/lib/prisma";
-import { cachedLoader, NGX_MARKET_REVALIDATE_S, NGX_MARKET_TAG } from "@/lib/cache/market-cache";
+import { marketCachedLoader } from "@/lib/cache/market-cache";
+import { isIndexLevelInstrument } from "@/lib/markets/instrument-type";
+import { listingLiquidityOf, type ListingLiquidity } from "@/lib/markets/listing-liquidity";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import { marketFxCurrency, type SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { loadLatestCanonicalIndexValues, loadLatestCanonicalPrices } from "@/lib/db/latest-canonical";
 
 export interface NgxShareRow {
@@ -22,6 +28,8 @@ export interface NgxShareRow {
   sessionDate: string | null;
   sourceLabel: string;
   indicativeFcfa: number | null;
+  /** Suspension / séances sans échange publiées par la place (GSE) ; null = non publié. */
+  liquidity: ListingLiquidity | null;
 }
 
 export interface NgxSectorCount {
@@ -36,8 +44,15 @@ export interface NgxOverview {
   gainers: NgxShareRow[];
   losers: NgxShareRow[];
   sessionDate: string | null;
+  /** Indice phare de la place (registre : NGX_ASI, GSE_CI). */
   asi: { value: number; changePercent: number | null; date: string } | null;
-  fx: EurNgnRate | null;
+  fx: EurCrossRate | null;
+  /** ETF de la place (affichés au niveau des indices). */
+  etfs: NgxShareRow[];
+}
+
+export function loadMarketFx(market: SecondaryMarketCode): Promise<EurCrossRate | null> {
+  return latestEurCrossRate(prisma, marketFxCurrency(market)).catch(() => null);
 }
 
 function boardOf(meta: unknown): string | null {
@@ -59,12 +74,12 @@ function dayChange(
   return Math.round(((close - previous) / previous) * 10000) / 100;
 }
 
-async function loadNgxOverviewUncached(): Promise<NgxOverview> {
+async function loadNgxOverviewUncached(market: SecondaryMarketCode): Promise<NgxOverview> {
   // Dernier cours + précédent, et dernière valeur de l'ASI, calculés par PostgreSQL
   // (LATERAL … LIMIT) : un `take` imbriqué Prisma rapatriait tout l'historique.
   const [companies, asiIndex, fx] = await Promise.all([
     prisma.company.findMany({
-      where: { exchange: "NGX", isActive: true },
+      where: { exchange: market, isActive: true },
       orderBy: { ticker: "asc" },
       select: {
         id: true,
@@ -74,8 +89,11 @@ async function loadNgxOverviewUncached(): Promise<NgxOverview> {
         sector: { select: { slug: true, name: true } },
       },
     }),
-    prisma.marketIndex.findUnique({ where: { code: "NGX_ASI" }, select: { id: true, exchange: true } }),
-    latestEurNgnRate(prisma).catch(() => null),
+    prisma.marketIndex.findUnique({
+      where: { code: MARKET_REGISTRY[market].indices.headlineCode },
+      select: { id: true, exchange: true },
+    }),
+    loadMarketFx(market),
   ]);
   const [pricesByCompany, asiValues] = await Promise.all([
     loadLatestCanonicalPrices(
@@ -87,7 +105,7 @@ async function loadNgxOverviewUncached(): Promise<NgxOverview> {
   ]);
   const asiRow = asiIndex ? { exchange: asiIndex.exchange, values: asiValues.get(asiIndex.id) ?? [] } : null;
 
-  const shares: NgxShareRow[] = companies.map((company) => {
+  const all: NgxShareRow[] = companies.map((company) => {
     const history = pricesByCompany.get(company.id) ?? [];
     const latest = history[0];
     const previous = history[1];
@@ -104,9 +122,13 @@ async function loadNgxOverviewUncached(): Promise<NgxOverview> {
       volume: latest?.volume != null ? Number(latest.volume) : null,
       sessionDate: latest ? latest.date.toISOString().slice(0, 10) : null,
       sourceLabel: dataSourceLabel(latest?.source ?? null),
-      indicativeFcfa: close != null && fx ? indicativeFcfa(close, fx.ngnPerEur) : null,
+      indicativeFcfa: close != null && fx ? indicativeFcfa(close, fx.perEur) : null,
+      liquidity: listingLiquidityOf(company.profileMeta),
     };
   });
+  const etfTickers = new Set(companies.filter((c) => isIndexLevelInstrument(c.profileMeta)).map((c) => c.ticker));
+  const shares = all.filter((row) => !etfTickers.has(row.ticker));
+  const etfs = all.filter((row) => etfTickers.has(row.ticker));
 
   const sectorMap = new Map<string, NgxSectorCount>();
   for (const share of shares) {
@@ -128,7 +150,7 @@ async function loadNgxOverviewUncached(): Promise<NgxOverview> {
     return !max || row.sessionDate > max ? row.sessionDate : max;
   }, null);
 
-  const asiValue = asiRow?.exchange === "NGX" ? asiRow.values[0] : undefined;
+  const asiValue = asiRow?.exchange === market ? asiRow.values[0] : undefined;
   const asi =
     asiValue && Number(asiValue.value) > 0
       ? {
@@ -138,18 +160,20 @@ async function loadNgxOverviewUncached(): Promise<NgxOverview> {
         }
       : null;
 
-  return { shares, sectors, gainers, losers, sessionDate, asi, fx };
+  return { shares, sectors, gainers, losers, sessionDate, asi, fx, etfs };
 }
 
-/** Vue d'ensemble NGX relue directement en base (sans cache), juste après une ingestion. */
-export const loadNgxOverviewFresh: () => Promise<NgxOverview> = loadNgxOverviewUncached;
+/** Vue d'ensemble relue directement en base (sans cache), juste après une ingestion. */
+export function loadNgxOverviewFresh(market: SecondaryMarketCode = "NGX"): Promise<NgxOverview> {
+  return loadNgxOverviewUncached(market);
+}
 
-/** Vue d'ensemble NGX, mise en cache 10 min et invalidée après chaque ingestion NGX. */
-export const loadNgxOverview: () => Promise<NgxOverview> = cachedLoader(
-  loadNgxOverviewUncached,
-  ["ngx-overview-v1"],
-  { revalidate: NGX_MARKET_REVALIDATE_S, tags: [NGX_MARKET_TAG] }
-);
+const loadOverviewCached = marketCachedLoader(loadNgxOverviewUncached, "ngx-overview-v2");
+
+/** Vue d'ensemble d'une place, mise en cache 10 min et invalidée après chaque ingestion de la place. */
+export function loadNgxOverview(market: SecondaryMarketCode = "NGX"): Promise<NgxOverview> {
+  return loadOverviewCached(market);
+}
 
 export interface NgxCompanyPage {
   ticker: string;
@@ -164,13 +188,16 @@ export interface NgxCompanyPage {
   sessionDate: string | null;
   sourceLabel: string;
   indicativeFcfa: number | null;
-  fx: EurNgnRate | null;
+  fx: EurCrossRate | null;
   series: ChartClosePoint[];
+  liquidity: ListingLiquidity | null;
+  /** ETF : fiche réduite (cours et graphique), affiché avec les indices. */
+  indexLevel: boolean;
 }
 
-export async function loadNgxCompany(ticker: string): Promise<NgxCompanyPage | null> {
+export async function loadNgxCompany(ticker: string, market: SecondaryMarketCode = "NGX"): Promise<NgxCompanyPage | null> {
   const company = await prisma.company.findFirst({
-    where: { ticker: ticker.toUpperCase(), exchange: "NGX", isActive: true },
+    where: { ticker: ticker.toUpperCase(), exchange: market, isActive: true },
     select: {
       id: true,
       ticker: true,
@@ -187,7 +214,7 @@ export async function loadNgxCompany(ticker: string): Promise<NgxCompanyPage | n
       orderBy: { date: "asc" },
       select: { date: true, closePrice: true, volume: true, changePercent: true, source: true },
     }),
-    latestEurNgnRate(prisma).catch(() => null),
+    loadMarketFx(market),
   ]);
 
   const raw: ChartClosePoint[] = prices
@@ -198,7 +225,7 @@ export async function loadNgxCompany(ticker: string): Promise<NgxCompanyPage | n
     }))
     .filter((point) => point.value > 0);
 
-  const presented = await presentCompanyCloses(prisma, company.id, company.ticker, raw);
+  const presented = await presentCompanyCloses(prisma, company.id, company.ticker, raw, market);
   const latest = prices[prices.length - 1];
   const previous = prices.length >= 2 ? prices[prices.length - 2] : null;
   const close = latest ? Number(latest.closePrice) : null;
@@ -216,9 +243,11 @@ export async function loadNgxCompany(ticker: string): Promise<NgxCompanyPage | n
     volume: latest?.volume != null ? Number(latest.volume) : null,
     sessionDate: latest ? latest.date.toISOString().slice(0, 10) : null,
     sourceLabel: dataSourceLabel(latest?.source ?? null),
-    indicativeFcfa: close != null && fx ? indicativeFcfa(close, fx.ngnPerEur) : null,
+    indicativeFcfa: close != null && fx ? indicativeFcfa(close, fx.perEur) : null,
     fx,
     series: presented.points,
+    liquidity: listingLiquidityOf(company.profileMeta),
+    indexLevel: isIndexLevelInstrument(company.profileMeta),
   };
 }
 
@@ -232,9 +261,9 @@ export interface NgxIndexPage {
   series: ChartClosePoint[];
 }
 
-export async function loadNgxIndex(code: string): Promise<NgxIndexPage | null> {
+export async function loadNgxIndex(code: string, market: SecondaryMarketCode = "NGX"): Promise<NgxIndexPage | null> {
   const row = await prisma.marketIndex.findUnique({ where: { code: code.toUpperCase() } });
-  if (!row || row.exchange !== "NGX") return null;
+  if (!row || row.exchange !== market) return null;
   const values = await prisma.marketIndexValue.findMany({
     where: { marketIndexId: row.id, isCanonical: true },
     orderBy: { date: "asc" },

@@ -35,6 +35,7 @@ export const ngx = {
     illiquidTitle: "Thinly traded stock: low confidence, no strong signal.",
     modeFull: "Accounts and price",
     scoreBasis: "Score basis",
+    currencyLabel: "NGN (naira ₦)",
     attribution:
       "EUR→NGN rate: open.er-api.com. Indicative CFA = ₦ price × 655.957 / rate. This is not an official FX fixing.",
     detail: {
@@ -282,6 +283,9 @@ export const ngx = {
     "growth-board": "Growth Board",
     reit: "REIT",
     "non-interest-finance-board": "Non-interest finance",
+    main: "Main Market",
+    gax: "Alternative Market (GAX)",
+    etf: "ETF",
   },
   sheet: {
     usdAccounts: {

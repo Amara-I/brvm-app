@@ -1,3 +1,5 @@
+// Screener d'une place secondaire : `/marches/{slug}/screener`.
+
 import Link from "next/link";
 import AppHeader from "@/components/AppHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
@@ -7,22 +9,22 @@ import local from "@/components/ngx/NgxScreener.module.css";
 import EmptyState from "@/components/ui/EmptyState";
 import PageHeader from "@/components/ui/PageHeader";
 import { getViewer } from "@/lib/entitlements";
-import { getI18n } from "@/lib/i18n/get-i18n";
 import { localizedTypeDef } from "@/lib/i18n/portfolio-type-copy";
+import { getMarketI18n } from "@/lib/markets/market-i18n";
 import { loadNgxScreener } from "@/lib/markets/ngx-screener";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { getPortfolioTypeDef } from "@/lib/portfolio-types/catalog";
 import { PORTFOLIO_TYPE_IDS, type PortfolioTypeId } from "@/lib/portfolio-types/constants";
 
-export const dynamic = "force-dynamic";
-
-export function generateMetadata() {
-  const { t } = getI18n();
+export function secondaryScreenerMetadata(market: SecondaryMarketCode) {
+  const { t } = getMarketI18n(market);
   return { title: t("ngx.screener.metaTitle"), description: t("ngx.screener.metaDescription") };
 }
 
-export default async function NgxScreenerPage() {
-  const { t, locale, format } = getI18n();
-  const [data, viewer] = await Promise.all([loadNgxScreener().catch(() => null), getViewer()]);
+export default async function SecondaryScreenerPage({ market }: { market: SecondaryMarketCode }) {
+  const { t, locale, format } = getMarketI18n(market);
+  const [data, viewer] = await Promise.all([loadNgxScreener({ market }).catch(() => null), getViewer()]);
   const rows: NgxScreenerTableRow[] = (data?.rows ?? []).map((r) => {
     const row = { ...r, sectorLabel: ngxSectorLabel(r.sectorSlug, r.sectorName, t) };
     if (!viewer.gated) return row;
@@ -41,7 +43,7 @@ export default async function NgxScreenerPage() {
   return (
     <AppHeader>
       <div className="ob-page">
-        <Link href="/marches/ngx" className={local.back}>
+        <Link href={MARKET_REGISTRY[market].routes.overview} className={local.back}>
           ← {t("ngx.screener.back")}
         </Link>
         <PageHeader
@@ -66,7 +68,7 @@ export default async function NgxScreenerPage() {
                 none: format.integer(cov.unscored),
               })}
             </p>
-            <NgxScreenerTable rows={rows} policyLabels={policyLabels} gatedVisitor={viewer.gated} />
+            <NgxScreenerTable rows={rows} policyLabels={policyLabels} gatedVisitor={viewer.gated} market={market} />
             <p className={local.note}>{t("ngx.screener.method")}</p>
             <p className={local.disclaimer}>{t("ngx.screener.disclaimer")}</p>
           </>

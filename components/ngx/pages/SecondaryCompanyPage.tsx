@@ -1,3 +1,5 @@
+// Fiche société d'une place secondaire : `/marches/{slug}/actions/{ticker}` (5 onglets, comme la BRVM).
+
 import { notFound } from "next/navigation";
 import AppHeader from "@/components/AppHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
@@ -9,7 +11,11 @@ import CompanyMark from "@/components/ui/CompanyMark";
 import TickerAlertButton from "@/components/notifications/TickerAlertButton";
 import LockedTeaser from "@/components/entitlements/LockedTeaser";
 import { getViewer, presentNgxSheetData } from "@/lib/entitlements";
-import { getI18n } from "@/lib/i18n/get-i18n";
+import { getMarketI18n } from "@/lib/markets/market-i18n";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import { secondarySheetHref, type SecondaryMarketCode } from "@/lib/markets/secondary-market";
+import ListingLiquidityBadge from "@/components/markets/ListingLiquidityBadge";
+import SecondaryEtfSheet from "@/components/ngx/pages/SecondaryEtfSheet";
 import { loadNgxCompany } from "@/lib/markets/ngx-browse";
 import { loadNgxChartUniverse } from "@/lib/markets/ngx-chart";
 import { loadNgxSheet } from "@/lib/markets/ngx-sheet";
@@ -29,11 +35,9 @@ import CompanyComparisonPanel from "@/components/actions/CompanyComparisonPanel"
 import { patchFromAnalysis } from "@/lib/technical-analysis/apply-signal";
 import { getPreferredPortfolioType } from "@/lib/auth/preferred-portfolio-type";
 
-export const dynamic = "force-dynamic";
-
-export async function generateMetadata({ params }: { params: { ticker: string } }) {
-  const { t } = getI18n();
-  const company = await loadNgxCompany(params.ticker).catch(() => null);
+export async function secondaryCompanyMetadata(market: SecondaryMarketCode, ticker: string) {
+  const { t } = getMarketI18n(market);
+  const company = await loadNgxCompany(ticker, market).catch(() => null);
   if (!company) return { title: t("ngx.market.metaTitle") };
   return {
     title: t("ngx.company.metaTitle", { name: company.name, ticker: company.ticker }),
@@ -41,15 +45,24 @@ export async function generateMetadata({ params }: { params: { ticker: string } 
   };
 }
 
-export default async function NgxCompanyPage({ params }: { params: { ticker: string } }) {
-  const { t, format, labels, locale } = getI18n();
+export default async function SecondaryCompanyPage({ market, ticker }: { market: SecondaryMarketCode; ticker: string }) {
+  const { t, format, locale } = getMarketI18n(market);
+  const def = MARKET_REGISTRY[market];
   const [raw, chartUniverse, viewer, preference] = await Promise.all([
-    loadNgxSheet(params.ticker).catch(() => null),
-    loadNgxChartUniverse().catch(() => []),
+    loadNgxSheet(ticker, market).catch(() => null),
+    loadNgxChartUniverse(market).catch(() => []),
     getViewer(),
     getPreferredPortfolioType().catch(() => null),
   ]);
-  if (!raw) notFound();
+  if (!raw) {
+    // ETF (niveau indice) : fiche réduite, sans note ni signal.
+    const etf = await loadNgxCompany(ticker, market).catch(() => null);
+    if (etf?.indexLevel) {
+      return <SecondaryEtfSheet market={market} company={etf} universe={chartUniverse} viewer={viewer} />;
+    }
+    notFound();
+  }
+  const sheetHref = secondarySheetHref(market, raw.page.ticker);
   const data = presentNgxSheetData(raw, viewer);
   const { page: company, model, fundamental, technical, yearPrices, comparison } = data;
   const preferredPortfolioType = viewer.userId ? preference ?? null : null;
@@ -61,7 +74,7 @@ export default async function NgxCompanyPage({ params }: { params: { ticker: str
       <div className="ob-page">
         <div className={sheetStyles.column}>
         <p>
-          <a className={styles.back} href="/marches/ngx/societes">
+          <a className={styles.back} href={def.routes.listedCompanies}>
             ← {t("ngx.company.back")}
           </a>
         </p>
@@ -69,7 +82,7 @@ export default async function NgxCompanyPage({ params }: { params: { ticker: str
           kicker={`${company.ticker} · ${ngxSectorLabel(company.sectorSlug, company.sectorName, t)}`}
           title={company.name}
           lead={t("ngx.market.sourceLine", { source: translateDataSourceLabel(company.sourceLabel, t) })}
-          mark={<CompanyMark ticker={company.ticker} name={company.name} size={52} market="NGX" />}
+          mark={<CompanyMark ticker={company.ticker} name={company.name} size={52} market={market} />}
         />
         <div className={styles.hero}>
           <div>
@@ -79,14 +92,16 @@ export default async function NgxCompanyPage({ params }: { params: { ticker: str
               close={company.close}
               changePercent={company.changePercent}
               priceClassName={styles.heroPrice}
+              market={market}
             />
+            <ListingLiquidityBadge liquidity={company.liquidity} />
             <div style={{ marginTop: "0.6rem" }}>
               <TickerAlertButton
                 isAuthenticated={Boolean(viewer.userId)}
                 ticker={company.ticker}
-                market="NGX"
+                market={market}
                 lastClose={company.close}
-                loginCallbackPath={`/marches/ngx/actions/${company.ticker}`}
+                loginCallbackPath={sheetHref}
               />
             </div>
           </div>
@@ -103,7 +118,7 @@ export default async function NgxCompanyPage({ params }: { params: { ticker: str
             <span>{t("ngx.company.overview.score")}</span>
             <strong style={{ fontSize: "1rem" }}>
               {viewer.gated ? (
-                <LockedTeaser compact callbackUrl={`/marches/ngx/actions/${company.ticker}`} />
+                <LockedTeaser compact callbackUrl={sheetHref} />
               ) : score == null ? (
                 t("ngx.company.overview.scoreNd")
               ) : (
@@ -115,7 +130,7 @@ export default async function NgxCompanyPage({ params }: { params: { ticker: str
             <span>{t("ngx.company.overview.signal")}</span>
             <strong style={{ fontSize: "1rem" }}>
               {viewer.gated ? (
-                <LockedTeaser compact callbackUrl={`/marches/ngx/actions/${company.ticker}`} />
+                <LockedTeaser compact callbackUrl={sheetHref} />
               ) : signal ? (
                 <SignalBadge label={signal.label} title={t("ngx.company.overview.signalNote")} confidence={signal.confidence} />
               ) : (
@@ -127,7 +142,7 @@ export default async function NgxCompanyPage({ params }: { params: { ticker: str
             <span>{t("ngx.company.overview.confidence")}</span>
             <strong style={{ fontSize: "1rem" }}>
               {viewer.gated ? (
-                <LockedTeaser compact callbackUrl={`/marches/ngx/actions/${company.ticker}`} />
+                <LockedTeaser compact callbackUrl={sheetHref} />
               ) : signal ? (
                 <ConfidenceDot value={signal.confidence} />
               ) : (
@@ -149,6 +164,7 @@ export default async function NgxCompanyPage({ params }: { params: { ticker: str
         ) : null}
         <NgxSheetTabs
           ticker={company.ticker}
+          market={market}
           panels={{
             overview: (
               <>
@@ -157,18 +173,19 @@ export default async function NgxCompanyPage({ params }: { params: { ticker: str
                   series={company.series.map((p) => ({ time: p.time, value: p.value, volume: p.volume ?? null }))}
                   sessionDate={company.sessionDate}
                   gatedVisitor={viewer.gated}
+                  market={market}
                 />
-                <NgxSheetView model={model} gatedVisitor={viewer.gated} />
+                <NgxSheetView model={model} gatedVisitor={viewer.gated} market={market} />
               </>
             ),
             fundamental: viewer.gated ? (
-              <LockedTeaser body={t("entitlements.fundamental")} callbackUrl={`/marches/ngx/actions/${company.ticker}`} />
+              <LockedTeaser body={t("entitlements.fundamental")} callbackUrl={sheetHref} />
             ) : (
               <FundamentalAnalysisBody
                 model={fundamental}
                 series={company.series}
                 yearPrices={yearPrices}
-                market="NGX"
+                market={market}
                 amountsNote={
                   model.presentation.reportingCurrency?.ngnPerUsd != null
                     ? t("ngx.sheet.usdAccounts.tabNote", {
@@ -189,22 +206,23 @@ export default async function NgxCompanyPage({ params }: { params: { ticker: str
                   gatedVisitor={viewer.gated}
                   initialAnalysis={technical}
                   qualityScore={score}
+                  market={market}
                 />
               ) : (
                 <p className={styles.note}>{t("ngx.company.chartEmpty")}</p>
               ),
             projection: viewer.gated ? (
-              <LockedTeaser body={t("entitlements.projection")} callbackUrl={`/marches/ngx/actions/${company.ticker}`} />
+              <LockedTeaser body={t("entitlements.projection")} callbackUrl={sheetHref} />
             ) : (
               <CompanyProjectionPanel
                 company={comparison.company}
                 years={comparison.years}
                 metrics={comparison.metrics}
-                market="NGX"
+                market={market}
               />
             ),
             comparison: viewer.gated ? (
-              <LockedTeaser body={t("entitlements.comparison")} callbackUrl={`/marches/ngx/actions/${company.ticker}`} />
+              <LockedTeaser body={t("entitlements.comparison")} callbackUrl={sheetHref} />
             ) : (
               <CompanyComparisonPanel
                 company={comparison.company}
@@ -215,7 +233,7 @@ export default async function NgxCompanyPage({ params }: { params: { ticker: str
                     ? { [company.ticker]: patchFromAnalysis(technical, score ?? comparison.metrics.score) }
                     : undefined
                 }
-                market="NGX"
+                market={market}
               />
             ),
           }}

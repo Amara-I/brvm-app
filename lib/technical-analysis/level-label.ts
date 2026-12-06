@@ -11,9 +11,16 @@ const NBSP = /[\u202f\u00a0]/g;
 /** Devise de cotation : XOF = FCFA (BRVM), NGN = naira (NGX), PTS = points d'indice. */
 export type PriceCurrency = ListingCurrency | "PTS";
 
-/** Unité à 2 décimales (naira, points d'indice) — le FCFA reste entier. */
+/** Symbole placé devant le montant (naira ₦, cedi GH₵) ; null = unité après le montant (FCFA, pts). */
+const PREFIX_SYMBOL: Readonly<Record<string, string>> = { NGN: "₦", GHS: "GH₵" };
+
+export function pricePrefixSymbol(currency: PriceCurrency | undefined): string | null {
+  return currency ? PREFIX_SYMBOL[currency] ?? null : null;
+}
+
+/** Unité à 2 décimales (naira, cedi, points d'indice) — le FCFA reste entier. */
 export function hasDecimals(currency: PriceCurrency | undefined): boolean {
-  return currency === "NGN" || currency === "PTS";
+  return currency != null && currency !== "XOF";
 }
 
 export const DEFAULT_PRICE_CURRENCY: PriceCurrency = "XOF";
@@ -33,7 +40,8 @@ export function formatPriceNumber(value: number, currency: PriceCurrency = DEFAU
 export function formatPrice(value: number, currency: PriceCurrency = DEFAULT_PRICE_CURRENCY, locale: "fr" | "en" = "fr"): string {
   const body = formatPriceNumber(value, currency, locale);
   if (currency === "PTS") return `${body}${UNIT_SPACE}pts`;
-  return currency === "NGN" ? `₦${body}` : `${body}${UNIT_SPACE}FCFA`;
+  const prefix = pricePrefixSymbol(currency);
+  return prefix ? `${prefix}${body}` : `${body}${UNIT_SPACE}FCFA`;
 }
 
 /** `4 100 – 4 300 FCFA` ou `₦12,50 – ₦13,10`. */
@@ -45,7 +53,7 @@ export function formatPriceRange(
 ): string {
   const a = Math.min(low, high);
   const b = Math.max(low, high);
-  if (currency === "NGN") return `${formatPrice(a, currency, locale)} – ${formatPrice(b, currency, locale)}`;
+  if (pricePrefixSymbol(currency)) return `${formatPrice(a, currency, locale)} – ${formatPrice(b, currency, locale)}`;
   const unit = currency === "PTS" ? "pts" : "FCFA";
   return `${formatPriceNumber(a, currency, locale)} – ${formatPriceNumber(b, currency, locale)}${UNIT_SPACE}${unit}`;
 }

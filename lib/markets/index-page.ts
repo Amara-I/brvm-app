@@ -2,7 +2,8 @@
 // en points, participation des composantes. Tout vient de caches serveur :
 // fiche d'indice (1 h), variations BRVM (1 h), vue d'ensemble NGX (10 min).
 
-import type { LiveMarketCode } from "@/lib/markets/registry";
+import { MARKET_REGISTRY, isPrimaryMarket, type LiveMarketCode } from "@/lib/markets/registry";
+import { coerceSecondaryMarket, defaultSecondaryMarket, type SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { detailFromBundle } from "@/lib/api/market-indices";
 import { loadNgxOverview } from "@/lib/markets/ngx-browse";
 import { ngxSectorGroup, sectorSlug, type NgxSectorGroup } from "@/lib/ngx/sectors";
@@ -63,10 +64,14 @@ const NGX_BOARD_INDEX: Record<string, string> = {
 /** Périmètre NGX approché d'un indice (univers, compartiment, secteur). null = N/D. */
 export function ngxBreadthScope(
   code: string,
-  moves: readonly ConstituentMove[]
+  moves: readonly ConstituentMove[],
+  market: SecondaryMarketCode = defaultSecondaryMarket()
 ): { moves: ConstituentMove[]; basis: IndexBreadth["basis"] } | null {
   const c = code.toUpperCase();
-  if (c === "NGX_ASI") return { moves: [...moves], basis: "universe" };
+  // Indice phare (NGX ASI, GSE-CI) : toutes les actions cotées de la place.
+  if (c === MARKET_REGISTRY[market].indices.headlineCode) return { moves: [...moves], basis: "universe" };
+  // Compartiments et secteurs : codes propres à la place historique (NGX) ; ailleurs N/D.
+  if (market !== defaultSecondaryMarket()) return null;
   const board = NGX_BOARD_INDEX[c];
   if (board) {
     const scoped = moves.filter((m) => m.board != null && sectorSlug(m.board).startsWith(board.replace("-board", "")));
@@ -74,14 +79,14 @@ export function ngxBreadthScope(
   }
   const group = NGX_SECTOR_INDEX[c];
   if (group) {
-    const scoped = moves.filter((m) => ngxSectorGroup(m.ticker, m.sector) === group);
+    const scoped = moves.filter((m) => ngxSectorGroup(m.ticker, m.sector, market) === group);
     return scoped.length > 0 ? { moves: scoped, basis: "sector" } : null;
   }
   return null;
 }
 
-async function ngxMoves(): Promise<ConstituentMove[]> {
-  const overview = await loadNgxOverview();
+async function ngxMoves(market: SecondaryMarketCode): Promise<ConstituentMove[]> {
+  const overview = await loadNgxOverview(market);
   return overview.shares.map((share) => ({
     ticker: share.ticker,
     name: share.name,
@@ -95,8 +100,9 @@ async function ngxMoves(): Promise<ConstituentMove[]> {
 
 async function breadthFor(detail: MarketIndexDetail, exchange: LiveMarketCode): Promise<IndexBreadth | null> {
   try {
-    if (exchange === "NGX") {
-      const scope = ngxBreadthScope(detail.code, await ngxMoves());
+    if (!isPrimaryMarket(exchange)) {
+      const market = coerceSecondaryMarket(exchange);
+      const scope = ngxBreadthScope(detail.code, await ngxMoves(market), market);
       return scope ? computeBreadth(scope.moves, scope.basis) : null;
     }
     const comp = detail.composition;

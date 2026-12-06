@@ -4,6 +4,9 @@
 // Composant serveur, sans état. Toutes les valeurs viennent du modèle (lib/ngx/sheet-model.ts).
 
 import { getI18n } from "@/lib/i18n/get-i18n";
+import { getMarketI18n } from "@/lib/markets/market-i18n";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import type { NgxSheetModel } from "@/lib/ngx/sheet-model";
 import LockedTeaser from "@/components/entitlements/LockedTeaser";
 import NgxScoreBlock from "./NgxScoreBlock";
@@ -35,12 +38,21 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
   );
 }
 
-export default function NgxSheetView({ model, gatedVisitor = false }: { model: NgxSheetModel; gatedVisitor?: boolean }) {
-  const { t, format, locale } = getI18n();
+export default function NgxSheetView({
+  model,
+  gatedVisitor = false,
+  market = "NGX",
+}: {
+  model: NgxSheetModel;
+  gatedVisitor?: boolean;
+  market?: SecondaryMarketCode;
+}) {
+  const { t, format, locale } = getMarketI18n(market);
+  const currency = MARKET_REGISTRY[market].currency;
   const na = t("ngx.sheet.na");
   const bn = (v: number | null) =>
     v == null ? na : `${format.decimal(v, Math.abs(v) >= 100 ? 0 : 1)} ${t("ngx.sheet.unitBn")}`;
-  const ngn = (v: number | null) => (v == null ? na : format.money(v, "NGN"));
+  const ngn = (v: number | null) => (v == null ? na : format.money(v, currency.code));
   const pct = (v: number | null, digits = 1, sign = false) => (v == null ? na : format.percent(v, digits, sign));
   const day = (iso: string | null) =>
     iso
@@ -63,10 +75,10 @@ export default function NgxSheetView({ model, gatedVisitor = false }: { model: N
         </Section>
       ) : null}
       <Section id="trading" title={t("ngx.company.overview.trading")}>
-        <Trading model={model} t={t} format={format} na={na} ngn={ngn} bn={bn} pct={pct} day={day} />
+        <Trading model={model} t={t} format={format} na={na} ngn={ngn} bn={bn} pct={pct} day={day} symbol={currency.symbol} />
       </Section>
       <Section id="score" title={t("ngx.company.overview.scoreTitle")}>
-        {gatedVisitor ? <LockedTeaser body={t("entitlements.score")} /> : <NgxScoreBlock score={model.score} t={t} format={format} locale={locale} />}
+        {gatedVisitor ? <LockedTeaser body={t("entitlements.score")} /> : <NgxScoreBlock score={model.score} t={t} format={format} locale={locale} currencySymbol={currency.symbol} />}
       </Section>
       <Section id="news" title={t("ngx.company.overview.news")}>
         <News model={model} t={t} day={day} />
@@ -156,6 +168,7 @@ function Trading({
   bn,
   pct,
   day,
+  symbol,
 }: {
   model: NgxSheetModel;
   t: T;
@@ -165,11 +178,12 @@ function Trading({
   bn: (v: number | null) => string;
   pct: (v: number | null, d?: number, s?: boolean) => string;
   day: (iso: string | null) => string;
+  symbol: string;
 }) {
   const h = model.header;
   const s = model.price.stats;
   const compactNgn = (v: number | null) =>
-    v == null ? na : `₦${format.number(v, { notation: "compact", maximumFractionDigits: 1 })}`;
+    v == null ? na : `${symbol}${format.number(v, { notation: "compact", maximumFractionDigits: 1 })}`;
   return (
     <div className={styles.grid}>
       <Stat label={t("ngx.company.previous")} value={ngn(h.previousClose)} />

@@ -2,6 +2,7 @@
 // Les cours et caps manquants restent null (affichés N/D). Aucun chiffre inventé.
 // Les familles (Banques, Assurances, etc.) viennent de lib/ngx/sectors.ts.
 
+import type { ListingLiquidity } from "@/lib/markets/listing-liquidity";
 import {
   NGX_SECTOR_GROUPS,
   ngxSectorGroupSlug,
@@ -23,6 +24,8 @@ export interface NgxListedCompanyRow {
   changePercent: number | null;
   marketCapBn: number | null;
   sessionDate: string | null;
+  /** Suspension / séance sans échange (GSE) ; null = non publié. */
+  liquidity?: ListingLiquidity | null;
 }
 
 export interface NgxListedSectorCount {
@@ -36,7 +39,7 @@ export interface NgxListedCompaniesData {
   rows: NgxListedCompanyRow[];
   sectors: NgxListedSectorCount[];
   sessionDate: string | null;
-  /** Somme des caps connues, en milliards de ₦. null = aucune cap en base. */
+  /** Somme des caps connues, en milliards (devise de la place). null = aucune cap en base. */
   totalCapBn: number | null;
 }
 

@@ -5,7 +5,9 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useI18n } from "@/components/i18n/I18nProvider";
+import { useMarketI18n } from "@/components/markets/useMarketI18n";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import { secondarySheetHref, type SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import CompanyMark from "@/components/ui/CompanyMark";
 import ColumnFilterRow from "@/components/ui/ColumnFilterRow";
 import { translateDataSourceLabel } from "@/components/marche/market-copy";
@@ -26,19 +28,22 @@ function fmtDate(iso: string | null, date: (d: Date, o: Intl.DateTimeFormatOptio
 export default function NgxDividendsTable({
   data,
   sectorLabels,
+  market = "NGX",
 }: {
   data: NgxDividendsData;
   /** slug → libellé traduit du secteur. */
   sectorLabels: Record<string, string>;
+  market?: SecondaryMarketCode;
 }) {
-  const { t, format } = useI18n();
+  const { t, format } = useMarketI18n(market);
+  const currencyCode = MARKET_REGISTRY[market].currency.code;
   const [year, setYear] = useState<string>(data.years[0] != null ? String(data.years[0]) : ALL_YEARS);
   const [sector, setSector] = useState("");
   const [query, setQuery] = useState("");
   const [colSort, setColSort] = useState<ColumnSortState | null>(null);
 
   const na = "N/D";
-  const ngn = (v: number | null) => (v == null ? na : format.money(v, "NGN"));
+  const ngn = (v: number | null) => (v == null ? na : format.money(v, currencyCode));
   const pct = (v: number | null) => (v == null ? na : format.percent(v, 2));
   const date = (d: Date, o: Intl.DateTimeFormatOptions) => format.date(d, o);
 
@@ -143,9 +148,9 @@ export default function NgxDividendsTable({
                 filtered.map((r) => (
                   <tr key={r.id}>
                     <td>
-                      <Link href={`/marches/ngx/actions/${r.ticker}`} className={styles.tickerLink}>
+                      <Link href={secondarySheetHref(market, r.ticker)} className={styles.tickerLink}>
                         <span className="ob-ticker-with-mark">
-                          <CompanyMark ticker={r.ticker} name={r.name} size={24} market="NGX" />
+                          <CompanyMark ticker={r.ticker} name={r.name} size={24} market={market} />
                           {r.ticker}
                         </span>
                       </Link>

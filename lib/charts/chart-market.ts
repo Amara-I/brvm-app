@@ -1,5 +1,14 @@
 import type { ListingCurrency } from "@/lib/markets/listing-scope";
-import { type LiveMarketCode, MARKET_REGISTRY, PRIMARY_MARKET_CODE, isLiveMarketCode, isPrimaryMarket } from "@/lib/markets/registry";
+import {
+  LIVE_MARKET_CODES,
+  type LiveMarketCode,
+  MARKET_REGISTRY,
+  PRIMARY_MARKET_CODE,
+  isLiveMarketCode,
+  isPrimaryMarket,
+  marketRoutes,
+} from "@/lib/markets/registry";
+import { defaultSecondaryMarket } from "@/lib/markets/secondary-market";
 // Configuration par marché du workbench graphique : devise, décimales de cours,
 // routes API et fiches, clé de stockage des tracés, horaires de séance.
 // BRVM reste le défaut (comportement historique inchangé) ; NGX réutilise le même
@@ -19,38 +28,48 @@ export interface ChartMarketConfig {
   accountTools: boolean;
 }
 
-export const CHART_MARKETS: Record<ChartMarket, ChartMarketConfig> = {
-  BRVM: {
-    id: "BRVM",
-    currency: MARKET_REGISTRY.BRVM.currency.code,
-    priceDecimals: MARKET_REGISTRY.BRVM.currency.priceDecimals,
-    sessionUtcMinutes: { open: 9 * 60 + 30, close: 14 * 60 + 30 },
-    accountTools: true,
-  },
-  NGX: {
-    id: "NGX",
-    currency: MARKET_REGISTRY.NGX.currency.code,
-    // NGX : 10h00–14h30 heure de Lagos (UTC+1) = 09h00–13h30 UTC.
-    priceDecimals: MARKET_REGISTRY.NGX.currency.priceDecimals,
-    sessionUtcMinutes: { open: 9 * 60, close: 13 * 60 + 30 },
-    accountTools: true,
-  },
+/** Séances historiques du workbench (inchangées) ; une autre place lit le registre. */
+const SESSION_OVERRIDES: Partial<Record<ChartMarket, { open: number; close: number }>> = {
+  BRVM: { open: 9 * 60 + 30, close: 14 * 60 + 30 },
+  // NGX : 10h00–14h30 heure de Lagos (UTC+1) = 09h00–13h30 UTC.
+  NGX: { open: 9 * 60, close: 13 * 60 + 30 },
 };
+
+export const CHART_MARKETS: Record<ChartMarket, ChartMarketConfig> = Object.fromEntries(
+  LIVE_MARKET_CODES.map((code) => {
+    const market = MARKET_REGISTRY[code];
+    const config: ChartMarketConfig = {
+      id: code,
+      currency: market.currency.code as ListingCurrency,
+      priceDecimals: market.currency.priceDecimals,
+      sessionUtcMinutes: SESSION_OVERRIDES[code] ?? { open: market.session.openUtcMin, close: market.session.closeUtcMin },
+      accountTools: market.features.alerts,
+    };
+    return [code, config];
+  }),
+) as Record<ChartMarket, ChartMarketConfig>;
 
 export function chartMarketConfig(market: ChartMarket | undefined): ChartMarketConfig {
   return CHART_MARKETS[market ?? PRIMARY_MARKET_CODE];
 }
 
-/** `/api/ngx/charts/:symbol` — mêmes paramètres et même forme de réponse que `/api/charts/:ticker`. */
-export function ngxChartApiPath(symbol: string, range: string, interval = "1D"): string {
-  return `/api/ngx/charts/${encodeURIComponent(symbol)}?range=${encodeURIComponent(range)}&interval=${encodeURIComponent(interval)}`;
+/**
+ * `/api/ngx/charts/:symbol` — mêmes paramètres et même forme de réponse que `/api/charts/:ticker`.
+ * Sert toutes les places secondaires (`exchange=GSE`) ; sans paramètre : NGX (historique).
+ */
+export function ngxChartApiPath(symbol: string, range: string, interval = "1D", exchange?: string | null): string {
+  const place = String(exchange ?? "").trim().toUpperCase();
+  // La place secondaire par défaut (NGX) garde son URL historique (cache CDN inchangé).
+  const scope = isLiveMarketCode(place) && place !== defaultSecondaryMarket() ? `&exchange=${place}` : "";
+  return `/api/ngx/charts/${encodeURIComponent(symbol)}?range=${encodeURIComponent(range)}&interval=${encodeURIComponent(interval)}${scope}`;
 }
 
-/** Fiche NGX d'un titre ou d'un indice. */
-export function ngxSymbolHref(symbol: string, kind: "company" | "index"): string {
+/** Fiche d'un titre ou d'un indice d'une place secondaire (NGX par défaut). */
+export function ngxSymbolHref(symbol: string, kind: "company" | "index", market: ChartMarket = "NGX"): string {
+  const routes = marketRoutes(market);
   return kind === "index"
-    ? `/marches/ngx/indices/${encodeURIComponent(symbol)}`
-    : `/marches/ngx/actions/${encodeURIComponent(symbol)}`;
+    ? `${routes.indices}/${encodeURIComponent(symbol)}`
+    : `${routes.sheetPrefix}/${encodeURIComponent(symbol)}`;
 }
 
 /** Clé des tracés locaux : préfixe NGX pour ne jamais collisionner avec un ticker BRVM. */

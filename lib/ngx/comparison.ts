@@ -48,11 +48,11 @@ export type NgxPeerRow = { c: CompanyInput; m: CompanyMetrics };
 export function selectNgxSectorPeers(universeMetrics: readonly NgxPeerRow[], ticker: string): NgxPeerRow[] {
   const me = universeMetrics.find((x) => x.c.ticker === ticker);
   if (!me) return [];
-  const group = ngxSectorGroup(me.c.ticker, me.c.sectorSlug || me.c.sectorName);
+  const group = ngxSectorGroup(me.c.ticker, me.c.sectorSlug || me.c.sectorName, me.c.exchange);
   return universeMetrics
     .filter(
       (x) =>
-        x.c.ticker !== ticker && ngxSectorGroup(x.c.ticker, x.c.sectorSlug || x.c.sectorName) === group,
+        x.c.ticker !== ticker && ngxSectorGroup(x.c.ticker, x.c.sectorSlug || x.c.sectorName, x.c.exchange) === group,
     )
     .sort(
       (a, b) =>
@@ -147,7 +147,7 @@ export function toNgxComparisonCompany(args: {
   prices: Record<number, number>;
 }): CompanyFullDataset {
   const { company, metrics, prices } = args;
-  const group = ngxSectorGroup(company.ticker, company.sectorSlug || company.sectorName);
+  const group = ngxSectorGroup(company.ticker, company.sectorSlug || company.sectorName, company.exchange);
   return {
     ticker: company.ticker,
     name: cleanNgxName(company.name),

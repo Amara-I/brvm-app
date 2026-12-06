@@ -25,6 +25,9 @@ const BOARD_KEYS = {
   "growth-board": "ngx.boards.growth-board",
   reit: "ngx.boards.reit",
   "non-interest-finance-board": "ngx.boards.non-interest-finance-board",
+  main: "ngx.boards.main",
+  gax: "ngx.boards.gax",
+  etf: "ngx.boards.etf",
 } as const;
 
 function slug(value: string): string {

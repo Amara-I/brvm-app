@@ -5,6 +5,26 @@ import type { MetadataRoute } from "next";
 import { getAppBaseUrl } from "@/lib/auth/app-url";
 import { getCompaniesNavIndex } from "@/lib/api/companies-nav-index";
 import { EDUCATION_TERMS, EDUCATION_THEMES } from "@/lib/education/catalog";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import { secondaryMarketCodes } from "@/lib/markets/secondary-market";
+
+/** Pages publiques des places secondaires servies (NGX, GSE…), d'après le registre. */
+function secondaryMarketPaths(): string[] {
+  return secondaryMarketCodes().flatMap((code) => {
+    const def = MARKET_REGISTRY[code];
+    if (!def.routable) return [];
+    const f = def.features;
+    const r = def.routes;
+    const paths: Array<string | null> = [
+      f.overview ? r.overview : null,
+      f.screener ? r.screener : null,
+      f.listedCompanies ? r.listedCompanies : null,
+      f.dividends ? r.dividends : null,
+      f.indices ? r.indices : null,
+    ];
+    return paths.filter((path): path is string => path != null);
+  });
+}
 
 const STATIC_PATHS = [
   "/",
@@ -19,11 +39,7 @@ const STATIC_PATHS = [
   "/outils/taille-position",
   "/simulation",
   "/education",
-  "/marches/ngx",
-  "/marches/ngx/screener",
-  "/marches/ngx/societes",
-  "/marches/ngx/dividendes",
-  "/marches/ngx/indices",
+  ...secondaryMarketPaths(),
   "/mentions-legales",
 ];
 

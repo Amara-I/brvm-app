@@ -15,6 +15,7 @@ import {
   type NgxPeerRow,
 } from "@/lib/ngx/comparison";
 import type { CompanyInput } from "@/lib/ngx/sheet-model";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 
 function numClose(value: unknown): number | null {
   const n = Number(value);
@@ -25,17 +26,20 @@ function numClose(value: unknown): number | null {
  * Clôtures de fin d’année (dernière séance connue de l’année), ajustées des
  * opérations sur titres quand le cache n’est pas déjà à jour.
  */
-export async function loadNgxYearlyCloses(tickers: readonly string[]): Promise<Record<string, Record<number, number>>> {
+export async function loadNgxYearlyCloses(
+  tickers: readonly string[],
+  market: SecondaryMarketCode = "NGX",
+): Promise<Record<string, Record<number, number>>> {
   const unique = [...new Set(tickers.map((t) => t.toUpperCase()).filter(Boolean))];
   const out: Record<string, Record<number, number>> = {};
   if (unique.length === 0) return out;
 
   const [rows, actions] = await Promise.all([
     prisma.chartSeries.findMany({
-      where: { kind: "COMPANY", exchange: "NGX", rangeKey: "1A", symbol: { in: unique } },
+      where: { kind: "COMPANY", exchange: market, rangeKey: "1A", symbol: { in: unique } },
       select: { symbol: true, meta: true },
     }),
-    actionsByTicker("NGX").catch(() => new Map<string, AdjustmentAction[]>()),
+    actionsByTicker(market).catch(() => new Map<string, AdjustmentAction[]>()),
   ]);
 
   const found = new Set<string>();
@@ -51,7 +55,7 @@ export async function loadNgxYearlyCloses(tickers: readonly string[]): Promise<R
   if (missing.length === 0) return out;
 
   const companies = await prisma.company.findMany({
-    where: { exchange: "NGX", ticker: { in: missing } },
+    where: { exchange: market, ticker: { in: missing } },
     select: { id: true, ticker: true },
   });
   if (companies.length === 0) return out;
@@ -82,6 +86,7 @@ export async function loadNgxYearlyCloses(tickers: readonly string[]): Promise<R
 }
 
 export async function loadNgxComparisonDataset(args: {
+  market?: SecondaryMarketCode;
   company: CompanyInput;
   universeMetrics: readonly NgxPeerRow[];
   /** Clôtures annuelles déjà calculées sur la série présentée de la fiche (prioritaires). */
@@ -89,7 +94,7 @@ export async function loadNgxComparisonDataset(args: {
 }): Promise<NgxComparisonDataset> {
   const sectorPeers = selectNgxSectorPeers(args.universeMetrics, args.company.ticker);
   const tickers = [args.company.ticker, ...sectorPeers.map((peer) => peer.c.ticker)];
-  const yearPricesByTicker = await loadNgxYearlyCloses(tickers);
+  const yearPricesByTicker = await loadNgxYearlyCloses(tickers, args.market ?? "NGX");
   yearPricesByTicker[args.company.ticker] = args.ownYearPrices;
   return buildNgxComparisonDataset({
     company: args.company,

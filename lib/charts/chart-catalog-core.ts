@@ -1,8 +1,9 @@
 // Fonctions pures du catalogue de graphes (liens, groupement, filtre).
 // Sans Prisma ni cache React — testables en vitest.
 
-import { LIVE_MARKET_CODES, isPrimaryMarket } from "@/lib/markets/registry";
+import { LIVE_MARKET_CODES, MARKET_CODES, MARKET_REGISTRY, isPrimaryMarket } from "@/lib/markets/registry";
 import { companyHref, indexHref, normalizeExchange } from "@/lib/search/routes";
+import { isSecondaryMarketCode } from "@/lib/markets/secondary-market";
 
 export type ChartCatalogKind = "company" | "index";
 
@@ -36,7 +37,6 @@ export type ChartCatalog = {
 };
 
 export const INDEX_COLOR = "#D4A843";
-const NGX_FLAG = "🇳🇬";
 
 const KIND_ORDER: ChartCatalogKind[] = ["company", "index"];
 
@@ -53,8 +53,8 @@ export function chartCatalogHref(entry: {
     return `${companyHref({ ticker: symbol, exchange })}?tab=charts`;
   }
   const base = indexHref({ code: symbol, exchange });
-  // Workbench détaillé NGX : convention déjà utilisée sur les fiches d'indice.
-  if (exchange === "NGX") return `${base}?vue=graphe`;
+  // Workbench détaillé des places secondaires : convention des fiches d'indice (`?vue=graphe`).
+  if (isSecondaryMarketCode(exchange)) return `${base}?vue=graphe`;
   return base;
 }
 
@@ -71,10 +71,12 @@ function exchangeRank(exchange: string): number {
   return rank >= 0 ? rank : 10;
 }
 
+const HEADLINE_CODES: ReadonlySet<string> = new Set(MARKET_CODES.map((m) => MARKET_REGISTRY[m].indices.headlineCode));
+
 /** Indices de place en tête, puis ordre alphabétique du code. */
 export function indexSortRank(symbol: string): number {
   const code = symbol.trim().toUpperCase();
-  if (code === "BRVM_COMPOSITE" || code === "NGX_ASI") return 0;
+  if (HEADLINE_CODES.has(code)) return 0;
   if (code === "BRVM_30" || code === "NGX30") return 1;
   return 10;
 }
