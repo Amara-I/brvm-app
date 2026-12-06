@@ -20,6 +20,7 @@ import { tools } from "./parts/en/tools";
 import { scoreSignal } from "./parts/en/score-signal";
 import { entitlements } from "./parts/en/entitlements";
 import { boursebot } from "./parts/en/boursebot";
+import { valuation } from "./parts/en/valuation";
 
 export const en = {
   common,
@@ -42,4 +43,5 @@ export const en = {
   scoreSignal,
   entitlements,
   boursebot,
+  valuation,
 } as const satisfies DeepStringTree<Messages>;

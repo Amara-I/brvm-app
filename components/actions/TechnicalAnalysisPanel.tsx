@@ -1,6 +1,6 @@
 "use client";
 
-// Panneau d'analyse technique sous le graphe de la fiche (zones, FVG, scénarios).
+// Panneau d'analyse technique sous le graphe de la fiche (zones, scénarios).
 // Les chiffres viennent de `analyzePriceHistory` — rien n'est inventé.
 
 import SignalBadge from "@/components/ui/SignalBadge";
@@ -31,28 +31,28 @@ import { keepNumbersTogether } from "@/lib/text/no-break";
 function tagClass(kind: ScenarioChartMark["kind"]): string {
   if (kind === "target" || kind === "resistance") return styles.tagTarget;
   if (kind === "stop" || kind === "support") return styles.tagStop;
-  if (kind === "entry" || kind === "fvg") return styles.tagEntry;
+  if (kind === "entry") return styles.tagEntry;
   return styles.tagLast;
 }
 
 function legendColor(kind: ScenarioChartMark["kind"]): string {
   if (kind === "target" || kind === "resistance") return "var(--c-green)";
   if (kind === "stop" || kind === "support") return "var(--c-red)";
-  if (kind === "entry" || kind === "fvg") return "var(--c-blue)";
+  if (kind === "entry") return "var(--c-blue)";
   return "var(--c-text)";
 }
 
 function lineClass(kind: ScenarioChartMark["kind"]): string {
   if (kind === "target" || kind === "resistance") return styles.targetLine;
   if (kind === "stop" || kind === "support") return styles.stopLine;
-  if (kind === "entry" || kind === "fvg") return styles.entryLine;
+  if (kind === "entry") return styles.entryLine;
   return styles.lastLine;
 }
 
 function leaderClass(kind: ScenarioChartMark["kind"]): string {
   if (kind === "target" || kind === "resistance") return styles.leaderTarget;
   if (kind === "stop" || kind === "support") return styles.leaderStop;
-  if (kind === "entry" || kind === "fvg") return styles.leaderEntry;
+  if (kind === "entry") return styles.leaderEntry;
   return styles.leaderLast;
 }
 
@@ -68,7 +68,6 @@ export type ScenarioFigureInput = {
   bars: TechnicalAnalysis["chartBars"];
   scenario: ScenarioPlan;
   zones: TechnicalAnalysis["zones"];
-  gaps: TechnicalAnalysis["gaps"];
   title: string;
 };
 
@@ -76,7 +75,6 @@ export function ScenarioFigure({
   input,
   caption,
   shortName,
-  fvgLabel,
   futureLabel,
   unitLabel,
   value,
@@ -87,7 +85,6 @@ export function ScenarioFigure({
   caption: string;
   /** Nom court du niveau, dans l'étiquette (Obj. 1, Invalid., Entrée…). */
   shortName: (mark: ScenarioChartMark) => string;
-  fvgLabel: string;
   futureLabel: string;
   /** Unité affichée en bas de la zone de projection (FCFA). Vide si déjà dans les prix (₦). */
   unitLabel: string;
@@ -114,13 +111,13 @@ export function ScenarioFigure({
 
   const model = useMemo(() => {
     // Première passe pour connaître les niveaux, puis largeur d'axe ajustée aux étiquettes.
-    const draft = scenarioChartModel(input.bars, input.scenario, input.zones, input.title, input.gaps, { width, height });
+    const draft = scenarioChartModel(input.bars, input.scenario, input.zones, input.title, { width, height });
     const widest = draft.marks.reduce((acc, mark) => {
       const text = mark.priceHigh != null ? "" : value(mark.price);
       return Math.max(acc, textWidth(shortName(mark)) + (text ? TAG_SPACE + textWidth(text) : 0));
     }, 40);
     const gutter = Math.ceil(widest + TAG_PAD * 2 + SCENARIO_CHART.leaderBend + 4);
-    return scenarioChartModel(input.bars, input.scenario, input.zones, input.title, input.gaps, { width, height, gutter });
+    return scenarioChartModel(input.bars, input.scenario, input.zones, input.title, { width, height, gutter });
   }, [input, width, height, range, value, shortName]);
 
   const tagX = model.plotRight + SCENARIO_CHART.leaderBend + 2;
@@ -172,7 +169,7 @@ export function ScenarioFigure({
             y={zone.y}
             width={zone.w}
             height={zone.h}
-            className={zone.kind === "gap" ? styles.zoneGap : styles.zoneEntry}
+            className={styles.zoneEntry}
           />
         ))}
         {model.area ? <path d={model.area} fill={`url(#${gradientId})`} /> : null}
@@ -186,14 +183,6 @@ export function ScenarioFigure({
             y2={mark.y}
             className={lineClass(mark.kind)}
           />
-        ))}
-        {model.tags.map((tag, index) => (
-          <g key={`${tag.kind}-${index}`} className={styles.fvgTag}>
-            <rect x={tag.x} y={tag.y - 8} width="30" height="16" rx="3" />
-            <text x={tag.x + 15} y={tag.y + 3.5} textAnchor="middle">
-              {fvgLabel}
-            </text>
-          </g>
         ))}
         {model.arrow ? (
           <g className={arrowClass}>
@@ -269,12 +258,11 @@ export default function TechnicalAnalysisPanel({
     const list = analysis.scenarios.map((scenario, index) => ({
       scenario,
       top: index === topIndex,
-      marks: scenarioChartModel(analysis.chartBars, scenario, analysis.zones, "", analysis.gaps).marks,
+      marks: scenarioChartModel(analysis.chartBars, scenario, analysis.zones, "").marks,
       input: {
         bars: analysis.chartBars,
         scenario,
         zones: analysis.zones,
-        gaps: analysis.gaps,
         title: t(`company.ta.scenario.${scenario.bias}`),
       } satisfies ScenarioFigureInput,
     }));
@@ -396,39 +384,6 @@ export default function TechnicalAnalysisPanel({
             </table>
           )}
         </div>
-        <div>
-          <h3 className={styles.sub}>
-            <abbr className={styles.tip} title={t("company.ta.fvgTip")}>
-              {t("company.ta.gapsTitle")}
-            </abbr>
-          </h3>
-          {analysis.gaps.length === 0 ? (
-            <p className={styles.empty}>{t("company.ta.gapsEmpty")}</p>
-          ) : (
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th scope="col">{t("company.ta.col.kind")}</th>
-                  <th scope="col">{t("company.ta.col.zone")}</th>
-                  <th scope="col">{t("company.ta.col.status")}</th>
-                  <th scope="col">{t("company.ta.col.date")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {analysis.gaps.map((gap) => (
-                  <tr key={gap.id}>
-                    <td>{t(gap.side === "bullish" ? "company.ta.gapBull" : "company.ta.gapBear")}</td>
-                    <td>
-                      {price(gap.low)} – {price(gap.high)}
-                    </td>
-                    <td>{t(`company.ta.gap.${gap.status}`)}</td>
-                    <td>{format.date(gap.time)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
       </div>
 
       <h3 className={styles.sub}>{t("company.ta.scenariosTitle")}</h3>
@@ -448,7 +403,6 @@ export default function TechnicalAnalysisPanel({
               input={input}
               caption={t(`company.ta.scenario.${scenario.bias}`)}
               shortName={shortName}
-              fvgLabel={t("company.ta.chart.fvg")}
               futureLabel={t("company.ta.chart.projection")}
               unitLabel={pricePrefixSymbol(currency) ? "" : currency === "PTS" ? "pts" : "FCFA"}
               value={tagValue}
@@ -473,8 +427,7 @@ function markLabel(mark: ScenarioChartMark, t: TFunc, isIndex = false): string {
   if (mark.kind === "entry") return t(isIndex ? "market.indices.ta.chart.entry" : "company.ta.entry");
   if (mark.kind === "last") return t(isIndex ? "market.indices.ta.chart.last" : "company.ta.chart.last");
   if (mark.kind === "support") return t("company.ta.zone.support");
-  if (mark.kind === "resistance") return t("company.ta.zone.resistance");
-  return t("company.ta.chart.fvg");
+  return t("company.ta.zone.resistance");
 }
 
 function markShortLabel(mark: ScenarioChartMark, t: TFunc, isIndex = false): string {
@@ -483,8 +436,7 @@ function markShortLabel(mark: ScenarioChartMark, t: TFunc, isIndex = false): str
   if (mark.kind === "entry") return t(isIndex ? "market.indices.ta.chart.entryShort" : "company.ta.chart.entryShort");
   if (mark.kind === "last") return t(isIndex ? "market.indices.ta.chart.lastShort" : "company.ta.chart.lastShort");
   if (mark.kind === "support") return t("company.ta.chart.supportShort");
-  if (mark.kind === "resistance") return t("company.ta.chart.resistanceShort");
-  return t("company.ta.chart.fvg");
+  return t("company.ta.chart.resistanceShort");
 }
 
 function ScenarioCopy({

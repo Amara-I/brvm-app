@@ -377,10 +377,6 @@
   fill: color-mix(in srgb, var(--c-blue) 14%, transparent);
 }
 
-.zoneGap {
-  fill: color-mix(in srgb, var(--c-gold) 12%, transparent);
-}
-
 /* Lignes de niveau : fines, sur toute la largeur. */
 .targetLine,
 .stopLine,
@@ -490,19 +486,6 @@
 
 :root[data-theme="dark"] .tagLast text {
   fill: #0b0d12;
-}
-
-.fvgTag rect {
-  fill: var(--c-panel);
-  stroke: var(--c-gold);
-  stroke-width: 1;
-}
-
-.fvgTag text {
-  fill: color-mix(in srgb, var(--c-gold) 88%, var(--c-text));
-  font-size: 9.5px;
-  font-weight: 700;
-  font-family: inherit;
 }
 
 /* Flèche de projection : vers la droite, couleur selon la direction. */

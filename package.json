@@ -34,6 +34,7 @@
     "history:ngx": "ts-node -r ./scripts/register-paths.cjs --transpile-only scripts/backfill-ngx-history.ts",
     "gse:seed": "ts-node -r ./scripts/register-paths.cjs --transpile-only scripts/gse/seed-referential.ts",
     "gse:dry-run": "ts-node -r ./scripts/register-paths.cjs --transpile-only scripts/gse/dry-run-session.ts",
+    "gse:history": "ts-node -r ./scripts/register-paths.cjs --transpile-only scripts/gse/backfill-history.ts",
     "charts:refresh": "ts-node scripts/refresh-chart-series.ts",
     "corporate-actions:apply": "ts-node scripts/apply-corporate-actions.ts",
     "history:indices": "ts-node scripts/run-index-enrichment.ts",

@@ -34,6 +34,10 @@ import CompanyProjectionPanel from "@/components/actions/CompanyProjectionPanel"
 import CompanyComparisonPanel from "@/components/actions/CompanyComparisonPanel";
 import { patchFromAnalysis } from "@/lib/technical-analysis/apply-signal";
 import { getPreferredPortfolioType } from "@/lib/auth/preferred-portfolio-type";
+import GrahamValuationSection from "@/components/valuation/GrahamValuationSection";
+import ValuationScoreCompare from "@/components/valuation/ValuationScoreCompare";
+import { computeValuationScore } from "@/lib/valuation/score";
+import { getSecondaryCompanyValuation } from "@/lib/valuation/secondary-universe";
 
 export async function secondaryCompanyMetadata(market: SecondaryMarketCode, ticker: string) {
   const { t } = getMarketI18n(market);
@@ -48,11 +52,12 @@ export async function secondaryCompanyMetadata(market: SecondaryMarketCode, tick
 export default async function SecondaryCompanyPage({ market, ticker }: { market: SecondaryMarketCode; ticker: string }) {
   const { t, format, locale } = getMarketI18n(market);
   const def = MARKET_REGISTRY[market];
-  const [raw, chartUniverse, viewer, preference] = await Promise.all([
+  const [raw, chartUniverse, viewer, preference, valuationRaw] = await Promise.all([
     loadNgxSheet(ticker, market).catch(() => null),
     loadNgxChartUniverse(market).catch(() => []),
     getViewer(),
     getPreferredPortfolioType().catch(() => null),
+    getSecondaryCompanyValuation(market, ticker),
   ]);
   if (!raw) {
     // ETF (niveau indice) : fiche réduite, sans note ni signal.
@@ -69,6 +74,22 @@ export default async function SecondaryCompanyPage({ market, ticker }: { market:
   const score = model.score.overall;
   const signal = !viewer.gated && technical.barsUsed > 0 ? technical.signal : null;
   const liquidityWarning = locale === "en" ? technical.liquidity.warningEn : technical.liquidity.warningFr;
+  // Score valorisation : technique = pilier momentum, risque = 100 − pilier risque (même échelle que la BRVM).
+  const valuation = viewer.gated ? null : valuationRaw;
+  const momentum = model.score.pillars.momentum.score;
+  const riskPillar = model.score.pillars.risk.score;
+  const valuationScore =
+    valuation?.result && valuation.result.details.valuationPoints != null
+      ? computeValuationScore(
+          {
+            valuationPoints: valuation.result.details.valuationPoints,
+            technicalScore: momentum,
+            riskScore: riskPillar != null ? 100 - riskPillar : null,
+            qualityPoints: valuation.result.details.qualityPoints,
+          },
+          valuation.weights,
+        )
+      : null;
   return (
     <AppHeader>
       <div className="ob-page">
@@ -177,12 +198,32 @@ export default async function SecondaryCompanyPage({ market, ticker }: { market:
                   gatedVisitor={viewer.gated}
                   market={market}
                 />
+                {valuation ? (
+                  <ValuationScoreCompare
+                    classicScore={score}
+                    classicSignal={signal?.label ?? null}
+                    classicConfidence={signal?.confidence ?? null}
+                    valuation={valuationScore}
+                    valuationConfidence={valuation.result?.confidence ?? "unavailable"}
+                  />
+                ) : null}
                 <NgxSheetView model={model} gatedVisitor={viewer.gated} market={market} />
               </>
             ),
             fundamental: viewer.gated ? (
               <LockedTeaser body={t("entitlements.fundamental")} callbackUrl={sheetHref} />
             ) : (
+              <>
+              {valuation ? (
+                <GrahamValuationSection
+                  result={valuation.result}
+                  score={valuationScore}
+                  price={company.close}
+                  currency={def.currency.code}
+                  asOf={valuation.asOf}
+                  referenceYieldConfigured={valuation.referenceYieldConfigured}
+                />
+              ) : null}
               <FundamentalAnalysisBody
                 model={fundamental}
                 series={company.series}
@@ -198,6 +239,7 @@ export default async function SecondaryCompanyPage({ market, ticker }: { market:
                 }
                 preferredPortfolioType={preferredPortfolioType}
               />
+              </>
             ),
             charts:
               company.series.length > 1 ? (

@@ -9,6 +9,7 @@ import { getPreferredPortfolioType } from "@/lib/auth/preferred-portfolio-type";
 import { getViewer, presentCompanySheetPayload } from "@/lib/entitlements";
 import { getI18n } from "@/lib/i18n/get-i18n";
 import { normalizeSheetTab } from "@/lib/ui/company-sheet-tabs";
+import { getBrvmCompanyValuation } from "@/lib/valuation/brvm-universe";
 
 export const dynamic = "force-dynamic";
 
@@ -30,14 +31,17 @@ export default async function CompanyActionPage({
   searchParams,
 }: PageProps & { searchParams?: { tab?: string } }) {
   const ticker = params.ticker.toUpperCase();
-  const [rawPayload, viewer, preferredPortfolioType, watchedTickers] = await Promise.all([
+  const [rawPayload, viewer, preferredPortfolioType, watchedTickers, companyValuation] = await Promise.all([
     getCompanySheetPayload(ticker),
     getViewer(),
     getPreferredPortfolioType().catch(() => null),
     getWatchedTickersForCurrentUser().catch(() => null),
+    getBrvmCompanyValuation(ticker),
   ]);
   if (!rawPayload) notFound();
   const payload = presentCompanySheetPayload(rawPayload, viewer);
+  // Score valorisation : réservé aux comptes (comme le score classique), jamais bloquant.
+  const valuation = viewer.gated ? undefined : companyValuation;
 
   const initialTab = searchParams?.tab ? normalizeSheetTab(searchParams.tab) : undefined;
 
@@ -50,6 +54,7 @@ export default async function CompanyActionPage({
         gatedVisitor={viewer.gated}
         initialTab={initialTab}
         preferredPortfolioType={preferredPortfolioType}
+        valuation={valuation}
       />
       <SiteFooter />
     </AppHeader>

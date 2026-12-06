@@ -17,6 +17,10 @@ import { scoreBand, type NgxScoreBand } from "@/lib/ngx/score";
 import { applyColumnSort, type ColumnFilterDef, type ColumnSortState } from "@/lib/ui/column-filters";
 import { usePersistedState } from "@/lib/ui/use-persisted-state";
 import type { NgxScreenerRow } from "@/lib/markets/ngx-screener";
+import ValuationModeToggle, { type ScoreMode } from "@/components/valuation/ValuationModeToggle";
+import ValuationScoreCell from "@/components/valuation/ValuationScoreCell";
+import { computeValuationScore, type ValuationScore } from "@/lib/valuation/score";
+import type { ValuationLiteMap } from "@/lib/valuation/view";
 import styles from "@/components/screener/Screener.module.css";
 import local from "./NgxScreener.module.css";
 
@@ -47,11 +51,14 @@ export default function NgxScreenerTable({
   policyLabels,
   gatedVisitor = false,
   market = "NGX",
+  valuations = null,
 }: {
   rows: NgxScreenerTableRow[];
   policyLabels: Record<PortfolioTypeId, string>;
   gatedVisitor?: boolean;
   market?: SecondaryMarketCode;
+  /** Score valorisation (Graham calibré) par ticker ; null = indisponible ou visiteur restreint. */
+  valuations?: ValuationLiteMap | null;
 }) {
   const { t, format } = useMarketI18n(market);
   const pageKey = `ouestbourse:${MARKET_REGISTRY[market].routes.slug}-screener`;
@@ -60,6 +67,32 @@ export default function NgxScreenerTable({
   const [sector, setSector] = usePersistedState(`${pageKey}:sector`, "");
   const [query, setQuery] = usePersistedState(`${pageKey}:query`, "");
   const [colSort, setColSort] = useState<ColumnSortState | null>(null);
+  const [scoreModePref, setScoreMode] = usePersistedState<ScoreMode>(`${pageKey}:scoreMode`, "classic");
+  const valuationEnabled = !gatedVisitor && valuations != null;
+  const scoreMode: ScoreMode = valuationEnabled ? scoreModePref : "classic";
+  // Technique = pilier momentum, risque = 100 − pilier risque (même composition que la fiche).
+  const valuationByTicker = useMemo(() => {
+    const map = new Map<string, ValuationScore | null>();
+    if (!valuations) return map;
+    for (const r of rows) {
+      const lite = valuations.byTicker[r.ticker];
+      map.set(
+        r.ticker,
+        lite && !lite.unavailable
+          ? computeValuationScore(
+              {
+                valuationPoints: lite.valuationPoints,
+                technicalScore: r.pillars?.momentum ?? null,
+                riskScore: r.pillars?.risk != null ? 100 - r.pillars.risk : null,
+                qualityPoints: lite.qualityPoints,
+              },
+              valuations.weights,
+            )
+          : null,
+      );
+    }
+    return map;
+  }, [rows, valuations]);
 
   const chips: Array<{ key: ChipKey; label: string }> = [
     { key: "OVERALL", label: t("ngx.screener.chips.overall") },
@@ -73,6 +106,16 @@ export default function NgxScreenerTable({
       { key: "company", label: t("ngx.screener.columns.company"), sortKind: "text", getValue: (r) => `${r.ticker} ${r.name}` },
       { key: "sector", label: t("ngx.screener.columns.sector"), sortKind: "text", getValue: (r) => r.sectorLabel },
       { key: "score", label: t("ngx.screener.columns.score"), sortKind: "number", getValue: (r) => scoreCell(r.overall) },
+      ...(valuationEnabled
+        ? [
+            {
+              key: "valuationScore",
+              label: t("valuation.scoreShort"),
+              sortKind: "number" as const,
+              getValue: (r: NgxScreenerTableRow) => scoreCell(valuationByTicker.get(r.ticker)?.score ?? null),
+            },
+          ]
+        : []),
       ...PORTFOLIO_TYPE_IDS.map(
         (id): ColumnFilterDef<NgxScreenerTableRow> => ({
           key: `policy-${id}`,
@@ -96,7 +139,7 @@ export default function NgxScreenerTable({
       },
       { key: "confidence", label: t("ngx.screener.columns.confidence"), sortKind: "text", getValue: (r) => r.confidence },
     ],
-    [t, policyLabels],
+    [t, policyLabels, valuationEnabled, valuationByTicker],
   );
 
   const sectors = useMemo(() => {
@@ -116,15 +159,17 @@ export default function NgxScreenerTable({
     });
     if (colSort) return applyColumnSort(list, colDefs, colSort);
     // Tri par défaut : la note choisie, les N/D en dernier, puis la capitalisation.
+    const rank = (r: NgxScreenerTableRow) =>
+      scoreMode === "valuation" ? (valuationByTicker.get(r.ticker)?.score ?? null) : chipScore(r, active);
     return [...list].sort((a, b) => {
-      const sa = chipScore(a, active);
-      const sb = chipScore(b, active);
+      const sa = rank(a);
+      const sb = rank(b);
       if (sa == null && sb == null) return (b.marketCapBn ?? 0) - (a.marketCapBn ?? 0);
       if (sa == null) return 1;
       if (sb == null) return -1;
       return sb - sa || (b.marketCapBn ?? 0) - (a.marketCapBn ?? 0);
     });
-  }, [rows, data, sector, query, colSort, colDefs, active]);
+  }, [rows, data, sector, query, colSort, colDefs, active, scoreMode, valuationByTicker]);
 
   const dataOptions: Array<{ key: DataFilter; label: string }> = [
     { key: "fundamentals", label: t("ngx.screener.data.fundamentals") },
@@ -184,6 +229,15 @@ export default function NgxScreenerTable({
             />
           </label>
         </div>
+        {valuationEnabled ? (
+          <ValuationModeToggle
+            value={scoreMode}
+            onChange={(m) => {
+              setScoreMode(m);
+              setColSort(null);
+            }}
+          />
+        ) : null}
         <div className={styles.resultCount}>
           {t(filtered.length > 1 ? "ngx.screener.resultsMany" : "ngx.screener.resultsOne", { count: filtered.length })}
         </div>
@@ -238,6 +292,11 @@ export default function NgxScreenerTable({
                       ) : null}
                     </span>
                   </td>
+                  {valuationEnabled ? (
+                    <td>
+                      <ValuationScoreCell score={valuationByTicker.get(r.ticker) ?? null} />
+                    </td>
+                  ) : null}
                   {PORTFOLIO_TYPE_IDS.map((id) => (
                     <td key={id}>
                       {gatedVisitor ? <LockedTeaser compact /> : <ScorePill value={r.policies[id]} />}

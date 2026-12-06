@@ -1,7 +1,6 @@
-// Orchestration pure : clôtures → zones, FVG, structure, scénarios, signal.
+// Orchestration pure : clôtures → zones, structure, scénarios, signal.
 
 import { barsFromCloses, CHART_BARS, recentBars, SIGNAL_WINDOW } from "./bars";
-import { detectFairValueGaps } from "./fvg";
 import { indicatorSnapshot } from "./indicators";
 import { assessLiquidity } from "./liquidity";
 import { buildScenarios } from "./scenarios";
@@ -25,13 +24,12 @@ export function analyzePriceHistory(points: CloseInput[], options: AnalyzeOption
   const currency: PriceCurrency = options.currency ?? "XOF";
   const bars = recentBars(barsFromCloses(points));
   // Signal : mêmes ~13 mois de séances partout (fiche, listes, alertes), quelle que
-  // soit la profondeur de la série reçue. Zones et gaps gardent la fenêtre longue.
+  // soit la profondeur de la série reçue. Les zones gardent la fenêtre longue.
   const signalBars = recentBars(bars, SIGNAL_WINDOW);
   const indicators = indicatorSnapshot(signalBars);
   const structure = readStructure(signalBars, indicators);
   const liquidity = assessLiquidity(signalBars);
   const zones = detectSupportResistance(bars, indicators.atr14);
-  const gaps = detectFairValueGaps(bars, indicators.atr14);
   const timing = assessTiming(signalBars, structure, options.timingParams ?? DEFAULT_TIMING_PARAMS);
   const entry = detectEntry(signalBars, options.entryParams ?? DEFAULT_ENTRY_PARAMS);
   const signal = decideSignal(timing, structure, signalBars.length, liquidity.illiquid, entry);
@@ -41,7 +39,6 @@ export function analyzePriceHistory(points: CloseInput[], options: AnalyzeOption
     barsUsed: bars.length,
     chartBars: bars.slice(-CHART_BARS),
     zones,
-    gaps,
     structure,
     liquidity,
     scenarios,

@@ -308,7 +308,7 @@ export default function ChartWorkbench({
   initialSeries?: ChartClosePoint[];
   /** Vrai quand `initialSeries` est le MAX `chart_series` à jour (couvre toutes les plages). */
   initialSeriesComplete?: boolean;
-  /** Traits S/R et FVG. Omis : le graphe reste strictement celui d'avant. */
+  /** Traits S/R. Omis : le graphe reste strictement celui d'avant. */
   levelLines?: ChartLevelLine[];
   /** Série active (changement de ticker dans le workbench). */
   onActiveSeries?: (ticker: string, points: ChartClosePoint[]) => void;

@@ -13,7 +13,7 @@ export interface ChartLevelLine {
   /** Vide : trait sans pastille (l'autre borne de la zone porte le libellé). */
   title: string;
   dashed?: boolean;
-  /** Repère court affiché sur le graphe (R1, S1, FVG, E, O1, I, C). Vide pour la borne sans libellé. */
+  /** Repère court affiché sur le graphe (R1, S1, E, O1, I, C). Vide pour la borne sans libellé. */
   short?: string;
   /** Libellé complet pour la légende sous le graphe (Résistance, Objectif 1…). */
   name?: string;
@@ -32,7 +32,6 @@ const COLORS = {
   stop: "#ef5350",
   entry: "#3b82f6",
   last: "#d1d4dc",
-  fvg: "#D4A843",
 };
 
 function words(locale: "fr" | "en", index = false) {
@@ -44,8 +43,6 @@ function words(locale: "fr" | "en", index = false) {
       invalidation: "Invalidation",
       target: "Target",
       last: index ? "Level" : "Price",
-      fvgBull: "Bullish FVG",
-      fvgBear: "Bearish FVG",
       supportShort: "S",
       resistanceShort: "R",
       entryShort: index ? "K" : "E",
@@ -61,8 +58,6 @@ function words(locale: "fr" | "en", index = false) {
     invalidation: "Invalidation",
     target: "Objectif",
     last: index ? "Niveau" : "Cours",
-    fvgBull: "FVG haussier",
-    fvgBear: "FVG baissier",
     supportShort: "S",
     resistanceShort: "R",
     entryShort: index ? "Z" : "E",
@@ -120,21 +115,6 @@ export function chartLevelLines(analysis: TechnicalAnalysis, locale: "fr" | "en"
       short: `${kind === "support" ? copy.supportShort : copy.resistanceShort}${rank[kind]}`,
       name,
       value: range(zone.low, zone.high),
-    });
-  }
-
-  for (const gap of analysis.gaps.filter((gap) => gap.status !== "filled").slice(-2)) {
-    const name = gap.side === "bullish" ? copy.fvgBull : copy.fvgBear;
-    add({ id: `${gap.id}-low`, price: gap.low, color: COLORS.fvg, title: "", dashed: true });
-    add({
-      id: `${gap.id}-high`,
-      price: gap.high,
-      color: COLORS.fvg,
-      title: `${name}  ${range(gap.low, gap.high)}`,
-      dashed: true,
-      short: "FVG",
-      name,
-      value: range(gap.low, gap.high),
     });
   }
 

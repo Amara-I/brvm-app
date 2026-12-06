@@ -252,18 +252,12 @@ export const company = {
     },
     zonesTitle: "Supports et résistances",
     zonesEmpty: "Pas assez de swings pour tracer une zone (N/D).",
-    gapsTitle: "Fair Value Gaps",
-    fvgTip:
-      "Écart de juste valeur : zone que le cours a traversée sans s'y échanger. Le prix y revient souvent ensuite.",
-    gapsEmpty: "Aucun déséquilibre (fair value gap) détecté sur la fenêtre (N/D).",
     col: {
       kind: "Type",
       zone: "Zone",
       touches: "Tests",
       strength: "Force",
       reactions: "Réactions",
-      status: "État",
-      date: "Date",
     },
     zone: {
       support: "Support",
@@ -271,13 +265,6 @@ export const company = {
       pivot: "Zone active",
     },
     reactions: "{bounces} rebonds · {breaks} cassures",
-    gapBull: "Haussier",
-    gapBear: "Baissier",
-    gap: {
-      open: "Ouvert",
-      partial: "Partiel",
-      filled: "Comblé",
-    },
     scenariosTitle: "Scénarios probables",
     scenario: {
       bullish: "Haussier",
@@ -298,7 +285,6 @@ export const company = {
       entry: "Entrée",
       invalidation: "Invalidation",
       target: "Objectif {n}",
-      fvg: "FVG",
       targetShort: "O{n}",
       invalidationShort: "I",
       supportShort: "S",

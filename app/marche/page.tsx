@@ -12,6 +12,7 @@ import { getPreferredPortfolioType } from "@/lib/auth/preferred-portfolio-type";
 import { getViewer, presentCompaniesFullDataset } from "@/lib/entitlements";
 import { getI18n } from "@/lib/i18n/get-i18n";
 import { getWatchedTickersForCurrentUser } from "@/lib/watchlist/load-watched-tickers";
+import { getBrvmValuationLite } from "@/lib/valuation/brvm-universe";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export function generateMetadata() {
 }
 
 export default async function MarchePage() {
-  const [dataset, marketSummary, sparkSeries, dayChanges, preferredPortfolioType, viewer, watchedTickers] =
+  const [dataset, marketSummary, sparkSeries, dayChanges, preferredPortfolioType, viewer, watchedTickers, valuationLite] =
     await Promise.all([
     getCompaniesFullDataset(),
     getMarketSummarySnapshot().catch(() => null),
@@ -34,6 +35,7 @@ export default async function MarchePage() {
     getViewer(),
     // null = visiteur ; si la migration n'est pas encore appliquée, on dégrade en visiteur.
     getWatchedTickersForCurrentUser().catch(() => null),
+    getBrvmValuationLite(),
   ]);
   return (
     <AppHeader>
@@ -45,6 +47,7 @@ export default async function MarchePage() {
         preferredPortfolioType={preferredPortfolioType}
         watchedTickers={watchedTickers}
         gatedVisitor={viewer.gated}
+        valuations={viewer.gated ? null : valuationLite}
       />
       <SiteFooter />
     </AppHeader>

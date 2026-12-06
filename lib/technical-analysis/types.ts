@@ -8,8 +8,6 @@ export type { PriceCurrency };
 
 export type ConfidenceLevel = "Élevée" | "Moyenne" | "Faible";
 export type ZoneKind = "support" | "resistance" | "pivot";
-export type GapSide = "bullish" | "bearish";
-export type GapStatus = "open" | "partial" | "filled";
 export type StructureBias = "bullish" | "bearish" | "neutral";
 export type ScenarioBias = "bullish" | "neutral" | "bearish";
 
@@ -46,17 +44,6 @@ export interface SrZone {
   /** Clôtures au-delà de la zone après un test. */
   breaks: number;
   lastTouch: string | null;
-}
-
-export interface FairValueGap {
-  id: string;
-  side: GapSide;
-  /** Date de la bougie d'impulsion (milieu du trio). */
-  time: string;
-  low: number;
-  high: number;
-  status: GapStatus;
-  filledAt: string | null;
 }
 
 export interface StructureSnapshot {
@@ -130,7 +117,6 @@ export interface TechnicalAnalysis {
   /** Dernières bougies pour les figures de scénario. */
   chartBars: PriceBar[];
   zones: SrZone[];
-  gaps: FairValueGap[];
   structure: StructureSnapshot;
   liquidity: LiquiditySnapshot;
   scenarios: ScenarioPlan[];
