@@ -3,7 +3,6 @@ import { applyTechnicalSignal } from "./apply-signal";
 import { analyzePriceHistory } from "./analyze";
 import { signalReasons } from "./signal";
 import { sliceForCacheRange } from "@/lib/charts/chart-series-cache";
-import { detectFairValueGaps } from "./fvg";
 import { technicalLevels } from "./levels";
 import { chartLevelLines } from "./chart-lines";
 import { formatDistancePct, formatFcfa, stackLabelBoxes, stackLabelYs } from "./level-label";
@@ -80,42 +79,6 @@ describe("supports et résistances", () => {
     expect(resistance!.touches).toBeGreaterThanOrEqual(2);
     expect(support!.strength).toBeGreaterThan(0);
     expect(support!.recency).toBeGreaterThan(0);
-  });
-});
-
-describe("fair value gaps", () => {
-  it("détecte un FVG haussier ouvert puis un FVG comblé", () => {
-    const bars: PriceBar[] = [];
-    for (let i = 0; i < 12; i++) bars.push(candle(i, 100, 99, 101));
-    bars[4] = candle(4, 100, 98, 102);
-    bars[5] = candle(5, 130, 120, 132);
-    bars[6] = candle(6, 128, 122, 130);
-    bars[8] = candle(8, 90, 88, 96);
-    bars[9] = candle(9, 70, 68, 80);
-    bars[10] = candle(10, 72, 70, 74);
-
-    const gaps = detectFairValueGaps(bars, 3);
-    const bull = gaps.find((gap) => gap.side === "bullish");
-    expect(bull).toBeTruthy();
-    expect(bull!.low).toBeLessThan(bull!.high);
-    expect(bull!.status === "open" || bull!.status === "partial" || bull!.status === "filled").toBe(true);
-
-    const bear = gaps.find((gap) => gap.side === "bearish");
-    expect(bear).toBeTruthy();
-    expect(["open", "partial", "filled"]).toContain(bear!.status);
-  });
-
-  it("marque comblé un gap ensuite entièrement revisité", () => {
-    const bars: PriceBar[] = [];
-    for (let i = 0; i < 8; i++) bars.push(candle(i, 100, 99, 101));
-    bars[2] = candle(2, 100, 98, 101);
-    bars[3] = candle(3, 140, 130, 142);
-    bars[4] = candle(4, 138, 136, 140);
-    bars[6] = candle(6, 90, 90, 100);
-    const gaps = detectFairValueGaps(bars, 2);
-    const bull = gaps.find((gap) => gap.side === "bullish");
-    expect(bull?.status).toBe("filled");
-    expect(bull?.filledAt).toBeTruthy();
   });
 });
 
@@ -262,7 +225,7 @@ describe("scénarios", () => {
     expect(boxes[2]! + 20).toBeLessThanOrEqual(400);
 
     const bull = analysis.scenarios.find((scenario) => scenario.bias === "bullish") ?? analysis.scenarios[0]!;
-    const model = scenarioChartModel(analysis.chartBars, bull, analysis.zones, "Haussier", analysis.gaps, {
+    const model = scenarioChartModel(analysis.chartBars, bull, analysis.zones, "Haussier", {
       width: 380,
       height: 260,
       gutter: 120,
@@ -303,10 +266,9 @@ describe("scénarios", () => {
     expect(model.arrow!.x1).toBeGreaterThanOrEqual(model.lastX);
     expect(model.arrow!.x2).toBeGreaterThan(model.arrow!.x1);
     expect(model.arrow!.x2).toBeLessThanOrEqual(model.plotRight);
-    if (model.zones.some((zone) => zone.kind === "gap")) {
-      expect(model.tags.some((tag) => tag.kind === "fvg")).toBe(true);
-      expect(model.marks.some((mark) => mark.kind === "fvg")).toBe(false);
-    }
+    // Plus de Fair Value Gaps sur les graphes : seulement entrée et zones S/R.
+    expect(model.zones.every((zone) => ["support", "resistance", "entry"].includes(zone.kind))).toBe(true);
+    expect("gaps" in analysis).toBe(false);
     const lines = chartLevelLines(analysis);
     expect(lines.some((line) => line.title.includes("FCFA") && line.title.startsWith("Objectif"))).toBe(true);
     expect(lines.some((line) => line.title.includes("Invalidation") && line.title.includes("%"))).toBe(true);

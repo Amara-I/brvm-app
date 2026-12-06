@@ -7,16 +7,16 @@
 //   de projection (toujours vers la droite : haut-droite, bas-droite ou à plat).
 
 import { levelNearPrice, stackLabelYs } from "./level-label";
-import type { FairValueGap, PriceBar, ScenarioBias, ScenarioPlan, SrZone } from "./types";
+import type { PriceBar, ScenarioBias, ScenarioPlan, SrZone } from "./types";
 
-export type ScenarioMarkKind = "stop" | "target" | "last" | "entry" | "support" | "resistance" | "fvg";
+export type ScenarioMarkKind = "stop" | "target" | "last" | "entry" | "support" | "resistance";
 
 export interface ScenarioChartBox {
   x: number;
   y: number;
   w: number;
   h: number;
-  kind: "support" | "resistance" | "entry" | "gap";
+  kind: "support" | "resistance" | "entry";
 }
 
 export interface ScenarioChartMark {
@@ -43,12 +43,6 @@ export interface ScenarioChartLeader {
   y2: number;
   x3: number;
   y3: number;
-}
-
-export interface ScenarioChartTag {
-  kind: "fvg";
-  x: number;
-  y: number;
 }
 
 export interface ScenarioChartArrow {
@@ -80,7 +74,6 @@ export interface ScenarioChartModel {
   zones: ScenarioChartBox[];
   marks: ScenarioChartMark[];
   leaders: ScenarioChartLeader[];
-  tags: ScenarioChartTag[];
   arrow: ScenarioChartArrow | null;
   /** Hauteur d'une étiquette de prix (px). */
   tagHeight: number;
@@ -120,7 +113,6 @@ export function scenarioChartModel(
   scenario: ScenarioPlan,
   zones: SrZone[],
   title: string,
-  gaps: FairValueGap[] = [],
   size: ScenarioChartSize = {}
 ): ScenarioChartModel {
   const width = Math.max(220, Math.round(size.width ?? SCENARIO_CHART.width));
@@ -164,7 +156,6 @@ export function scenarioChartModel(
       : "";
 
   const boxes: ScenarioChartBox[] = [];
-  const tags: ScenarioChartTag[] = [];
   const draft: Omit<ScenarioChartMark, "displayY">[] = [];
   const planLevels: number[] = [];
 
@@ -177,15 +168,6 @@ export function scenarioChartModel(
     const y2 = yOf(low);
     boxes.push({ x: padLeft, y: Math.min(y1, y2), w: plotRight - padLeft, h: Math.max(2, Math.abs(y2 - y1)), kind });
   };
-
-  // FVG : bande + petit tag à gauche, pas d'étiquette sur l'axe.
-  for (const gap of gaps.filter((gap) => gap.status !== "filled").slice(-1)) {
-    if (!near(gap.low) && !near(gap.high)) continue;
-    band(gap.low, gap.high, "gap");
-    const top = Math.min(yOf(gap.high), yOf(gap.low));
-    const h = Math.max(2, Math.abs(yOf(gap.low) - yOf(gap.high)));
-    tags.push({ kind: "fvg", x: padLeft + 4, y: top + h / 2 });
-  }
 
   if (scenario.entryLow != null && scenario.entryHigh != null && (near(scenario.entryLow) || near(scenario.entryHigh))) {
     band(scenario.entryLow, scenario.entryHigh, "entry");
@@ -292,7 +274,6 @@ export function scenarioChartModel(
     zones: boxes,
     marks,
     leaders,
-    tags,
     arrow,
     tagHeight: tagH,
     title,

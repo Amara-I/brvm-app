@@ -393,7 +393,7 @@ describe("presentNgxSheetData", () => {
         unfavorable: [1],
         insufficient: [1],
       },
-      technical: { barsUsed: 200, signal: { label: "ACHAT", timingScore: 8, confidence: "Élevée" }, chartBars: [1], zones: [1], gaps: [], scenarios: [1], liquidity: { warningFr: null, warningEn: null } },
+      technical: { barsUsed: 200, signal: { label: "ACHAT", timingScore: 8, confidence: "Élevée" }, chartBars: [1], zones: [1], scenarios: [1], liquidity: { warningFr: null, warningEn: null } },
       yearPrices: { 2023: 40, 2024: 70, 2025: 80 },
       comparison,
     } as unknown as NgxSheetData;
