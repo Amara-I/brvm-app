@@ -16,6 +16,7 @@ import { MARKET_REGISTRY } from "@/lib/markets/registry";
 import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { getPortfolioTypeDef } from "@/lib/portfolio-types/catalog";
 import { PORTFOLIO_TYPE_IDS, type PortfolioTypeId } from "@/lib/portfolio-types/constants";
+import { getSecondaryValuationLite } from "@/lib/valuation/secondary-universe";
 
 export function secondaryScreenerMetadata(market: SecondaryMarketCode) {
   const { t } = getMarketI18n(market);
@@ -24,7 +25,14 @@ export function secondaryScreenerMetadata(market: SecondaryMarketCode) {
 
 export default async function SecondaryScreenerPage({ market }: { market: SecondaryMarketCode }) {
   const { t, locale, format } = getMarketI18n(market);
-  const [data, viewer] = await Promise.all([loadNgxScreener({ market }).catch(() => null), getViewer()]);
+  const [data, viewer, valuationLite] = await Promise.all([
+    loadNgxScreener({ market }).catch(() => null),
+    getViewer(),
+    getSecondaryValuationLite(market),
+  ]);
+  // Place désactivée (GSE) : aucune valorisation → pas de bascule (la fiche affiche « Valorisation indisponible »).
+  const valuations =
+    viewer.gated || !valuationLite || Object.keys(valuationLite.byTicker).length === 0 ? null : valuationLite;
   const rows: NgxScreenerTableRow[] = (data?.rows ?? []).map((r) => {
     const row = { ...r, sectorLabel: ngxSectorLabel(r.sectorSlug, r.sectorName, t) };
     if (!viewer.gated) return row;
@@ -68,7 +76,13 @@ export default async function SecondaryScreenerPage({ market }: { market: Second
                 none: format.integer(cov.unscored),
               })}
             </p>
-            <NgxScreenerTable rows={rows} policyLabels={policyLabels} gatedVisitor={viewer.gated} market={market} />
+            <NgxScreenerTable
+              rows={rows}
+              policyLabels={policyLabels}
+              gatedVisitor={viewer.gated}
+              market={market}
+              valuations={valuations}
+            />
             <p className={local.note}>{t("ngx.screener.method")}</p>
             <p className={local.disclaimer}>{t("ngx.screener.disclaimer")}</p>
           </>
