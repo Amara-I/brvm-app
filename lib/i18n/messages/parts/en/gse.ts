@@ -93,6 +93,7 @@ export const gse = {
         "Accounts reported in US$: in this tab, each fiscal year is converted to cedis at the reference rate at that year’s close; PER and PBR use the current rate of GH₵{rate} / US$ ({date}) so they compare with the share price.",
     },
     unitBn: "GH₵ bn",
+    unitMn: "GH₵ m",
     unitPerShare: "GH₵ / share",
     performance: {
       lead: "Revenue, operating income and net income, in billions of cedis (GH₵), for the published financial years.",

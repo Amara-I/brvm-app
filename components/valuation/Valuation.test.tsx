@@ -56,7 +56,7 @@ describe("section Valorisation Graham", () => {
   });
 
   it("indisponible : raison explicite", () => {
-    const gse = evaluateCompany({ ...input, exchange: "GSE" }, calib, DEFAULT_VALUATION_CONFIG);
+    const gse = evaluateCompany({ ...input, exchange: "GSE" }, calib, { ...DEFAULT_VALUATION_CONFIG, disabledExchanges: ["GSE"] });
     const html = render(
       <GrahamValuationSection result={gse} score={null} price={800} currency="GHS" asOf={null} referenceYieldConfigured={false} />,
     );

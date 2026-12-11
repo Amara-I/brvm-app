@@ -93,6 +93,7 @@ export const gse = {
         "Comptes publiés en US$ : dans cet onglet, chaque exercice est converti en cédis au taux de référence de sa clôture ; le PER et le PBR utilisent le taux du jour, {rate} GH₵ / US$ ({date}), pour rester comparables au cours.",
     },
     unitBn: "Md GH₵",
+    unitMn: "M GH₵",
     unitPerShare: "GH₵ / action",
     performance: {
       lead: "Chiffre d'affaires, résultat d'exploitation et résultat net, en milliards de cédis (GH₵), sur les exercices publiés.",

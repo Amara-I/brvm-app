@@ -2,7 +2,10 @@
 //  - chiffre d'affaires / résultat d'exploitation / résultat net : table financial_ratios
 //    (colonnes revenue, operatingIncome, netIncome). Pour une société NGX, l'unité est le
 //    MILLIARD DE NAIRAS (₦ bn) et non les Mds FCFA historiques de la BRVM.
-//  - titres en circulation, capitaux propres, BPA publié, confiance de lecture : JSON companies.profile_meta.ngxFundamentals.
+//  - titres en circulation, capitaux propres, BPA publié, confiance de lecture : JSON companies.profile_meta.ngxFundamentals
+//    (GSE : même forme sous profile_meta.gseFundamentals, montants en GH₵ ; les clés « …Ngn » portent alors des cedis).
+//  - montants précis optionnels par exercice (revenueBn, operatingIncomeBn, netIncomeBn) : préférés aux colonnes
+//    numeric(14,2) de financial_ratios, trop grossières pour les petites capitalisations (GSE : 0,09 Md GH₵).
 //    Le nombre de titres (annuaire NGX) est celui d'AUJOURD'HUI : il ne sert qu'à la capitalisation, jamais à un BPA ou un actif net passé.
 // Toute valeur absente reste null : rien n'est déduit ni inventé.
 
@@ -49,6 +52,10 @@ export interface NgxYearExtras {
   sourceUrl: string | null;
   /** Taux CBN (₦ par US$) à la clôture de l'exercice, pour une société publiant en USD (PER historique). */
   ngnPerUsd?: number | null;
+  /** Montants précis (milliards, devise des comptes) ; prioritaires sur financial_ratios s'ils sont présents. */
+  revenueBn?: number | null;
+  operatingIncomeBn?: number | null;
+  netIncomeBn?: number | null;
 }
 
 export type NgxReportingCurrency = "NGN" | "USD";
@@ -117,7 +124,8 @@ export function parseNgxProfileMeta(meta: unknown): NgxProfileFundamentals {
     profile: null,
   };
   const root = record(meta);
-  const f = record(root?.ngxFundamentals);
+  // NGX : `ngxFundamentals` ; GSE (phase 3) : `gseFundamentals`, même forme.
+  const f = record(root?.ngxFundamentals) ?? record(root?.gseFundamentals);
   if (!f) return { ...empty, sharesOutstanding: listedIssuedShares(root) };
 
   const sharesRaw = record(f.sharesOutstanding);
@@ -145,6 +153,9 @@ export function parseNgxProfileMeta(meta: unknown): NgxProfileFundamentals {
         epsConfidence: confidence(row.epsConfidence),
         sourceUrl: safeUrl(row.sourceUrl),
         ngnPerUsd: positive(row.ngnPerUsd) ?? undefined,
+        ...(row.revenueBn !== undefined ? { revenueBn: num(row.revenueBn) } : {}),
+        ...(row.operatingIncomeBn !== undefined ? { operatingIncomeBn: num(row.operatingIncomeBn) } : {}),
+        ...(row.netIncomeBn !== undefined ? { netIncomeBn: num(row.netIncomeBn) } : {}),
       };
     }
   }
@@ -167,7 +178,8 @@ export function parseNgxProfileMeta(meta: unknown): NgxProfileFundamentals {
   const fxRaw = record(f.fx);
   const fxRate = positive(fxRaw?.ngnPerUsd);
   const fx = fxRaw && fxRate != null ? { ngnPerUsd: fxRate, asOf: str(fxRaw.asOf), sourceUrl: safeUrl(fxRaw.sourceUrl) } : null;
-  return { sharesOutstanding, years, profile, reportingCurrency, fx: fx ?? undefined };
+  // GSE : titres émis de la liste officielle si les comptes revus n'en donnent pas.
+  return { sharesOutstanding: sharesOutstanding ?? listedIssuedShares(root), years, profile, reportingCurrency, fx: fx ?? undefined };
 }
 
 /**
@@ -210,6 +222,7 @@ export interface RatioRowLike {
 
 const SOURCE_RANK: Record<string, number> = {
   NGX_OFFICIEL: 0,
+  GSE_OFFICIEL: 0,
   MANUEL: 1,
   OUESTBOURSE: 2,
 };
@@ -236,9 +249,9 @@ export function buildFinancialYears(
   for (const year of [...allYears].sort((a, b) => a - b)) {
     const row = best.get(year);
     const extra = meta.years[year];
-    const revenueBn = num(row?.revenue);
-    const operatingIncomeBn = num(row?.operatingIncome);
-    const netIncomeBn = num(row?.netIncome);
+    const revenueBn = extra?.revenueBn ?? num(row?.revenue);
+    const operatingIncomeBn = extra?.operatingIncomeBn ?? num(row?.operatingIncome);
+    const netIncomeBn = extra?.netIncomeBn ?? num(row?.netIncome);
     const eps = extra?.epsNgn ?? null;
     // Titres de l'exercice : seulement si résultat et BPA publiés sont non nuls et de même signe.
     const eraShares =

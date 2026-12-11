@@ -305,6 +305,7 @@ export const ngx = {
     nav: "Sommaire de la fiche",
     na: "N/D",
     unitBn: "Md ₦",
+    unitMn: "M ₦",
     unitPerShare: "₦ / action",
     source: "Source",
     sourceNamed: "Source : {name}",

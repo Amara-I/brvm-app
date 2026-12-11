@@ -30,11 +30,34 @@ describe("entrées NGX", () => {
     expect(samples.map((s) => s.group)).toEqual(["insurance", "banks"]);
   });
 
-  it("GSE désactivée : résultat indisponible", () => {
+  it("GSE désactivée par la configuration : résultat indisponible", () => {
     const c = fixtureCompany("GCB", 10, { netIncome: [1, 2, 3], equity: 30 });
     const { inputs, samples } = buildSecondaryInputs([{ c, m: computeCompanyMetrics(c, TODAY) }], "GSE", 2026);
-    const r = evaluateCompany(inputs[0], calibrateK(samples, DEFAULT_VALUATION_CONFIG.calibration), DEFAULT_VALUATION_CONFIG);
+    const cfg = { ...DEFAULT_VALUATION_CONFIG, disabledExchanges: ["GSE"] };
+    const r = evaluateCompany(inputs[0], calibrateK(samples, cfg.calibration), cfg);
     expect(r.confidence).toBe("unavailable");
     expect(r.details.nullReason).toBe("exchange_unavailable");
+  });
+
+  it("GSE sans comptes : indisponible pour la société seulement (pas de BPA)", () => {
+    const c = fixtureCompany("CLYD", 0.03, { netIncome: [] });
+    const { inputs, samples } = buildSecondaryInputs([{ c, m: computeCompanyMetrics(c, TODAY) }], "GSE", 2026);
+    const r = evaluateCompany(inputs[0], calibrateK(samples, DEFAULT_VALUATION_CONFIG.calibration), DEFAULT_VALUATION_CONFIG);
+    expect(r.graham_number).toBeNull();
+    expect(r.details.nullReason).not.toBe("exchange_unavailable");
+  });
+
+  it("GSE : banques sans « bank » isolé dans le nom (CalBank, Ecobank Ghana, SG Ghana) dans le groupe banques", () => {
+    const mk = (t: string, name: string) => {
+      const c = fixtureCompany(t, 10, { netIncome: [1, 2, 3], equity: 30, sector: "FINANCIAL SERVICES" });
+      c.name = name;
+      return c;
+    };
+    const { samples } = buildSecondaryInputs(
+      [mk("CAL", "CalBank PLC"), mk("EGH", "Ecobank Ghana PLC"), mk("SOGEGH", "Societe Generale Ghana Limited"), mk("EGL", "Enterprise Group PLC")].map((c) => ({ c, m: computeCompanyMetrics(c, TODAY) })),
+      "GSE",
+      2026,
+    );
+    expect(samples.map((s) => s.group)).toEqual(["banks", "banks", "banks", "insurance"]);
   });
 });
