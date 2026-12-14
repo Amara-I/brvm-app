@@ -1,8 +1,8 @@
 // Classement des sociétés pour la calibration de K et les garde-fous défensifs.
 import type { GuardFamily, ValuationGroup } from "./types";
 
-/** Holdings bancaires dont le nom ne contient pas « bank ». */
-const BANK_HOLDINGS = new Set(["ACCESSCORP", "FCMB", "GTCO", "STANBIC", "STERLINGNG", "FIRSTHOLDCO", "ETI", "ETIT"]);
+/** Banques dont le nom ne contient pas « bank » isolé (NGX : holdings ; GSE : CalBank, Ecobank Ghana, Société Générale Ghana). */
+const BANK_HOLDINGS = new Set(["ACCESSCORP", "FCMB", "GTCO", "STANBIC", "STERLINGNG", "FIRSTHOLDCO", "ETI", "ETIT", "CAL", "EGH", "SOGEGH"]);
 /** Assureurs dont le nom ne contient pas « insurance / assurance ». */
 const INSURERS = new Set(["CONHALLPLC", "ROYALEX", "EGL", "SIC"]);
 

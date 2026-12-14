@@ -316,8 +316,14 @@ describe("consensus, fiabilité et place indisponible", () => {
     expect(r.confidence).toBe("medium");
   });
 
-  it("GSE : valorisation indisponible", () => {
+  it("GSE active par défaut (phase 3) : nombre de Graham calculé quand les comptes existent", () => {
     const r = evaluateCompany(company({ exchange: "GSE" }), calib(22.5, "GSE"), CFG);
+    expect(r.graham_number).not.toBeNull();
+    expect(r.warnings).not.toContain("exchange_unavailable");
+  });
+
+  it("place désactivée par la configuration : valorisation indisponible", () => {
+    const r = evaluateCompany(company({ exchange: "GSE" }), calib(22.5, "GSE"), { ...CFG, disabledExchanges: ["GSE"] });
     expect(r.confidence).toBe("unavailable");
     expect(r.graham_number).toBeNull();
     expect(r.details.valuationPoints).toBeNull();
@@ -368,11 +374,11 @@ describe("score valorisation 45/20/20/15", () => {
 });
 
 describe("configuration", () => {
-  it("défauts conformes à la décision (45/20/20/15, option A, g ≤ 15, GSE désactivée)", () => {
+  it("défauts conformes à la décision (45/20/20/15, option A, g ≤ 15, aucune place désactivée)", () => {
     expect(CFG.weights).toEqual({ valuation: 0.45, technical: 0.2, risk: 0.2, quality: 0.15 });
     expect(CFG.thresholds).toEqual({ strongUnder: 0.8, under: 0.9, fairMax: 1.2, overMax: 1.5 });
     expect(CFG.growth.capPercent).toBe(15);
-    expect(CFG.disabledExchanges).toEqual(["GSE"]);
+    expect(CFG.disabledExchanges).toEqual([]);
   });
 
   it("lignes invalides ignorées, partielles complétées", () => {

@@ -1,4 +1,4 @@
-// Valorisation d'une place secondaire (NGX ; GSE désactivée → « Valorisation indisponible »).
+// Valorisation d'une place secondaire (NGX, GSE). Une place désactivée par `valuation_config` → « Valorisation indisponible ».
 import { cachedLoader } from "@/lib/cache/market-cache";
 import { loadNgxUniverse } from "@/lib/markets/ngx-sheet";
 import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
@@ -73,7 +73,7 @@ export async function getSecondaryValuationLite(market: SecondaryMarketCode): Pr
 }
 
 /**
- * Fiche d'une place secondaire. Place désactivée (GSE) : résultat « indisponible » explicite
+ * Fiche d'une place secondaire. Place désactivée (`disabled_exchanges`) : résultat « indisponible » explicite
  * (raison exchange_unavailable), pour que la fiche l'affiche plutôt que de masquer la section.
  */
 export async function getSecondaryCompanyValuation(

@@ -4,6 +4,7 @@
 // Composant serveur, sans état. Toutes les valeurs viennent du modèle (lib/ngx/sheet-model.ts).
 
 import { getI18n } from "@/lib/i18n/get-i18n";
+import { formatBillions } from "@/lib/markets/amounts";
 import { getMarketI18n } from "@/lib/markets/market-i18n";
 import { MARKET_REGISTRY } from "@/lib/markets/registry";
 import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
@@ -50,8 +51,7 @@ export default function NgxSheetView({
   const { t, format, locale } = getMarketI18n(market);
   const currency = MARKET_REGISTRY[market].currency;
   const na = t("ngx.sheet.na");
-  const bn = (v: number | null) =>
-    v == null ? na : `${format.decimal(v, Math.abs(v) >= 100 ? 0 : 1)} ${t("ngx.sheet.unitBn")}`;
+  const bn = (v: number | null) => formatBillions(v, format.decimal, { bn: t("ngx.sheet.unitBn"), mn: t("ngx.sheet.unitMn"), na });
   const ngn = (v: number | null) => (v == null ? na : format.money(v, currency.code));
   const pct = (v: number | null, digits = 1, sign = false) => (v == null ? na : format.percent(v, digits, sign));
   const day = (iso: string | null) =>

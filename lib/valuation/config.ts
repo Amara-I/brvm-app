@@ -49,7 +49,10 @@ export interface ValuationConfig {
     /** ROE minimal des financières (%) ; null = critère dormant. */
     roeMinPercent: number | null;
   };
-  /** Places dont la valorisation est désactivée (affichée « Valorisation indisponible »). */
+  /**
+   * Places dont la valorisation est désactivée (affichée « Valorisation indisponible »). Vide par défaut depuis la
+   * phase 3 GSE : une société sans comptes reste « indisponible » individuellement (missing_earnings…).
+   */
   disabledExchanges: string[];
 }
 
@@ -60,7 +63,7 @@ export const DEFAULT_VALUATION_CONFIG: ValuationConfig = {
   growth: { capPercent: 15, referenceYieldPercent: { BRVM: null, NGX: null, GSE: null } },
   calibration: { minPeers: 6, kMin: 1, kMax: 1000 },
   guards: { lossLookbackYears: 5, debtToEquityMaxPercent: 150, currentRatioMin: 2, roeMinPercent: null },
-  disabledExchanges: ["GSE"],
+  disabledExchanges: [],
 };
 
 const positive = z.number().finite().positive();

@@ -4,6 +4,7 @@
 // montants dans la devise de la place (FCFA ou ₦). Le score de Vue d'ensemble n'est pas recalculé.
 
 import { MARKET_REGISTRY, isPrimaryMarket } from "@/lib/markets/registry";
+import { formatBillions } from "@/lib/markets/amounts";
 import ScoreBadge from "@/components/ui/ScoreBadge";
 import SignalBadge from "@/components/ui/SignalBadge";
 import type { SignalLabel } from "@/lib/ui/score-signal-tokens";
@@ -208,7 +209,8 @@ export function FundamentalAnalysisBody({
   const nd = t("common.nd");
   const copyNs = liveMarketCopyNamespace(market);
   const bnUnit = copyNs ? t(`${copyNs}.sheet.unitBn` as MessagePath) : t("company.fundamental.field.bnUnit");
-  const bn = (v: number | null) => (v == null ? nd : `${format.decimal(v, Math.abs(v) >= 100 ? 0 : 1)} ${bnUnit}`);
+  const mnUnit = copyNs ? t(`${copyNs}.sheet.unitMn` as MessagePath) : null;
+  const bn = (v: number | null) => formatBillions(v, format.decimal, { bn: bnUnit, mn: mnUnit, na: nd });
   const fcfa = (v: number | null) =>
     v == null ? nd : isPrimaryMarket(market) ? format.fcfa(v) : format.money(v, MARKET_REGISTRY[market].currency.code);
   const pct = (v: number | null, digits = 1, sign = false) => (v == null ? nd : format.percent(v, digits, sign));
