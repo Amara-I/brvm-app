@@ -61,7 +61,7 @@ export function gseDisclosureKind(slug: string, family: "financial-statement" | 
     if (NOT_STATEMENT_RE.test(s)) return "OTHER";
     // « Summary financial statements prepared from the audited… », « annual report » : comptes annuels.
     const annual =
-      /annual-report|year-ended|year-ending|full-year|for-the-year|audited-(?:financial|results|condensed)|financial-statements-(?:for-)?20\d\d$|20\d\d-annual/.test(s) &&
+      /annual-report|year-ended|year-ending|full-year|for-the-year|audited-(?:financial|results|condensed)|financial-statements-(?:for-)?20\d\d$|20\d\d-annual|reports?-and-(?:consolidated-)?(?:separate-)?financial-statements|(?:31-december|december-31)-20\d\d$/.test(s) &&
       !INTERIM_RE.test(s.replace(/audited-financial/, "audited-fs"));
     if (annual) return "ANNUAL_FS";
     if (INTERIM_RE.test(s)) return "INTERIM_FS";
@@ -97,7 +97,7 @@ export const GSE_DISCLOSURE_PATTERNS: Readonly<Record<string, readonly RegExp[]>
   GCB: [/^gcb\b/, /ghana-commercial-bank/],
   GGBL: [/^ggbl?\b/, /guinness-ghana/],
   GLD: [/^gld\b/, /newgold/],
-  GOIL: [/^goil\b/],
+  GOIL: [/^goil\b/, /ghana-oil-company/],
   HORDS: [/^hords\b/],
   IIL: [/^iil\b/, /^ill\b/, /intravenous-infusions/],
   KASA: [/^kasa\b/, /kasapreko/],
@@ -107,10 +107,10 @@ export const GSE_DISCLOSURE_PATTERNS: Readonly<Record<string, readonly RegExp[]>
   PBC: [/^pbc\b/, /produce-buying/],
   RBGH: [/^rbgh?\b/, /^rbgl\b/, /^hfc\b/, /republic-bank/],
   SAMBA: [/^samba\b/],
-  SCBPREF: [/preference-share/],
+  SCBPREF: [/(?:scb|standard-chartered)[a-z0-9-]*preference-share/],
   SCB: [/^scb\b/, /standard-chartered-bank/],
   SIC: [/^sic\b/],
-  SOGEGH: [/^sogegh\b/, /societe-generale-ghana/, /^sg-ghana\b/],
+  SOGEGH: [/^sogegh\b/, /societe-generale?-ghana/, /^sg-ghana\b/],
   SWL: [/^swl\b/, /sam-?wood/],
   TBL: [/^tbl\b/, /^tblthe\b/, /trust-bank-limited-the-gambia/, /trust-bank-plc/],
   TLW: [/^tlw\b/, /tullow/],
@@ -170,6 +170,37 @@ export interface GseDisclosurePage {
   publishedAt: string | null;
   category: string | null;
   pdfUrls: string[];
+  /** Texte du corps de la page (anciens avis publiés en HTML, sans PDF) ; null si absent. */
+  bodyText: string | null;
+}
+
+const NAMED: Record<string, string> = { cent: "¢", nbsp: " ", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘", ldquo: "“", rdquo: "”", amp: "&", quot: '"', apos: "'", lt: "<", gt: ">" };
+
+function decodeAll(s: string): string {
+  return s
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&([a-z]+);/gi, (m, n) => NAMED[n.toLowerCase()] ?? m);
+}
+
+/** Texte du bloc `content-inner` de la page (paragraphes séparés par des sauts de ligne). */
+export function gseDisclosureBodyText(html: string): string | null {
+  const start = /<div[^>]*class="[^"]*\bcontent-inner\b[^"]*"[^>]*>/i.exec(html);
+  if (!start) return null;
+  const rest = html.slice(start.index + start[0].length);
+  const end = rest.search(/<\/div><!--\/post-content-->|<\/article>/i);
+  const inner = end >= 0 ? rest.slice(0, end) : rest;
+  const text = decodeAll(
+    inner
+      .replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<\/(p|div|li|tr|h[1-6])>/gi, "\n")
+      .replace(/<[^>]+>/g, " "),
+  )
+    .replace(/[ \t\u00a0]+/g, " ")
+    .replace(/\s*\n\s*/g, "\n")
+    .trim();
+  return text.length > 0 ? text : null;
 }
 
 function decodeEntities(s: string): string {
@@ -203,7 +234,7 @@ export function parseGseDisclosurePage(html: string): GseDisclosurePage {
       pdfUrls.push(u);
     }
   }
-  return { title, publishedAt, category, pdfUrls };
+  return { title, publishedAt, category, pdfUrls, bodyText: gseDisclosureBodyText(html) };
 }
 
 /** Titre lisible depuis le slug (repli quand la page n'a pas été relue). */

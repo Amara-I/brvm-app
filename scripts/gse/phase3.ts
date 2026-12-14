@@ -175,9 +175,13 @@ function pageOf(d: Disclosure): PageInfo | null {
   return parseGseDisclosurePage(readFileSync(file, "utf8"));
 }
 
-/** Ticker final : catégorie de page prioritaire, sinon slug. */
+/**
+ * Ticker final : le slug de l'URL nomme l'émetteur (« pr-114-2014-gcb-final-dividend… ») et prime ;
+ * la catégorie WordPress de la page (parfois erronée : avis GCB/GOIL/UNIL classés « eti », HFC classé « tbl »/« sic »)
+ * ne sert que si le slug n'identifie aucune société.
+ */
 function finalTicker(d: Disclosure, page: PageInfo | null, known: Set<string>): string | null {
-  return attributeGseTicker(d.slug, known, page?.category ?? null) ?? d.ticker;
+  return attributeGseTicker(d.slug, known, null) ?? attributeGseTicker(d.slug, known, page?.category ?? null) ?? d.ticker;
 }
 
 function pdfText(pdf: string): string {
@@ -206,38 +210,52 @@ async function stepNotices() {
   const records: NoticeRecord[] = [];
   const unread: Array<{ url: string; ticker: string; reason: string }> = [];
   const agms: Array<{ ticker: string; url: string; agmDate: string; publishedAt: string | null }> = [];
+  const scans: string[] = [];
   for (const d of disclosures()) {
     if (d.kind !== "DIVIDEND" && d.kind !== "CLOSURE" && d.kind !== "AGM") continue;
     const page = pageOf(d);
     const ticker = finalTicker(d, page, known);
     if (!ticker || !page) continue;
-    if (page.pdfUrls.length === 0) {
-      unread.push({ url: d.url, ticker, reason: "pas de PDF" });
-      continue;
-    }
-    let found = false;
+    // Sources de texte : PDF joints (texte, puis OCR si scan), puis le corps HTML de la page (anciens avis sans PDF).
+    const texts: Array<{ src: string; text: string }> = [];
     for (const [i, pdfUrl] of page.pdfUrls.entries()) {
       const pdf = join(dir, `${keyOf(d.url)}-${i + 1}.pdf`);
       if (!(await fetchTo(pdfUrl, pdf))) continue;
-      const text = pdfText(pdf);
-      if (d.kind === "AGM") {
-        const agmDate = parseGseAgmDate(text);
+      let text = pdfText(pdf);
+      if (text.replace(/\s/g, "").length < 200) {
+        const ocr = pdf.replace(/\.pdf$/i, ".ocr.txt");
+        if (existsSync(ocr)) text = readFileSync(ocr, "utf8");
+        else scans.push(pdf);
+      }
+      texts.push({ src: pdfUrl, text });
+    }
+    if (page.bodyText) texts.push({ src: d.url, text: page.bodyText });
+    let found = false;
+    if (d.kind === "AGM") {
+      for (const t of texts) {
+        const agmDate = parseGseAgmDate(t.text);
         // Garde-fou : une AG se tient dans l'année qui suit l'avis.
         if (agmDate && page.publishedAt && agmDate >= page.publishedAt && agmDate.slice(0, 4) <= String(Number(page.publishedAt.slice(0, 4)) + 1)) {
           agms.push({ ticker, url: d.url, agmDate, publishedAt: page.publishedAt });
           found = true;
           break;
         }
-        continue;
       }
-      const notices = parseGseDividendNotice(text);
-      for (const n of notices) records.push({ ...n, ticker, url: d.url, pdf: pdfUrl, publishedAt: page.publishedAt, title: page.title });
-      if (notices.length) found = true;
+      continue;
     }
-    if (!found && d.kind !== "AGM") unread.push({ url: d.url, ticker, reason: "montant illisible (scan ou gabarit)" });
+    for (const t of texts) {
+      const notices = parseGseDividendNotice(t.text);
+      for (const n of notices) records.push({ ...n, ticker, url: d.url, pdf: t.src, publishedAt: page.publishedAt, title: page.title });
+      if (notices.length) {
+        found = true;
+        break; // le premier support lisible suffit (le communiqué est répété dans la pièce jointe)
+      }
+    }
+    if (!found) unread.push({ url: d.url, ticker, reason: page.pdfUrls.length === 0 ? "montant illisible (page HTML sans montant)" : "montant illisible (scan ou gabarit)" });
   }
   writeFileSync(join(STAGE, "notices.json"), JSON.stringify({ records, unread, agms }, null, 1));
-  console.log(`avis lus : ${records.length}, non lus : ${unread.length}, AG datées : ${agms.length}`);
+  writeFileSync(join(STAGE, "notices-scans.txt"), scans.join("\n") + (scans.length ? "\n" : ""));
+  console.log(`avis lus : ${records.length}, non lus : ${unread.length}, AG datées : ${agms.length}, PDF scannés à OCRiser : ${scans.length}`);
 }
 
 async function stepStatements() {
@@ -316,7 +334,10 @@ function stepEmit() {
 
   for (const d of disclosures()) {
     const page = pageOf(d);
-    const ticker = finalTicker(d, page, known);
+    const isFsKind = d.kind === "ANNUAL_FS" || d.kind === "INTERIM_FS";
+    const raw = finalTicker(d, page, known);
+    // Les comptes de Standard Chartered classés « scb-pref » sur le site sont ceux de la banque (ligne SCB).
+    const ticker = raw === "SCBPREF" && isFsKind ? "SCB" : raw;
     const publishedAt = page?.publishedAt ?? (d.lastmod && !BULK_LASTMOD.test(d.lastmod) ? d.lastmod.slice(0, 10) : null);
     const title = page?.title ?? titleFromSlug(d.slug);
     const isFs = d.kind === "ANNUAL_FS" || d.kind === "INTERIM_FS";
@@ -393,7 +414,22 @@ function stepEmit() {
     cov(a.ticker, "events");
   }
   const byTicker = new Map<string, NoticeRecord[]>();
-  for (const r of notices.records) byTicker.set(r.ticker, [...(byTicker.get(r.ticker) ?? []), r]);
+  const withdrawn: string[] = [];
+  // Ordre chronologique : un rectificatif (même type, autre montant) remplace l'avis précédent.
+  const ordered = [...notices.records].sort((a, b) => (a.publishedAt ?? "").localeCompare(b.publishedAt ?? ""));
+  for (const raw of ordered) {
+    // Retrait / annulation d'un dividende (ex. RBGH 2022 : paiement 2021 refusé par la Banque du Ghana).
+    if (/withdraw|retract|cancel/i.test(raw.url)) {
+      withdrawn.push(`${raw.ticker} ${raw.publishedAt ?? "?"} ${raw.dps}`);
+      continue;
+    }
+    let r = raw;
+    // Coquille de la source : « final dividend … for the 2016 financial year » publié en mars 2016 = exercice 2015.
+    if (r.type !== "interim" && r.fiscalYear != null && r.publishedAt && r.fiscalYear === Number(r.publishedAt.slice(0, 4)) && Number(r.publishedAt.slice(5, 7)) <= 6) {
+      r = { ...r, fiscalYear: r.fiscalYear - 1 };
+    }
+    byTicker.set(r.ticker, [...(byTicker.get(r.ticker) ?? []), r]);
+  }
   const dividends: Array<{ ticker: string; year: number; amount: number; exDate: string | null; paymentDate: string | null }> = [];
   const inferredYears: string[] = [];
   const usdNotices: string[] = [];
@@ -458,7 +494,7 @@ function stepEmit() {
     parts: sql.parts.map((p) => ({ file: p.file, label: p.label, rows: p.rows, bytes: Buffer.byteLength(p.sql) })),
     coverage,
     fundamentals: report,
-    notices: { read: notices.records.length, unread: notices.unread, fiscalYearInferred: inferredYears, nonGhs: usdNotices },
+    notices: { read: notices.records.length, unread: notices.unread, fiscalYearInferred: inferredYears, nonGhs: usdNotices, withdrawn },
     skipped,
   };
   writeFileSync(join(STAGE, "summary.json"), JSON.stringify(summary, null, 1));

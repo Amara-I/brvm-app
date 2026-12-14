@@ -28,14 +28,18 @@ export interface GseDividendNotice {
   snippet: string;
 }
 
+// Fin d'un montant « dividend per share of GHS0.62 for the financial year ended 31st December 2025 ».
+const NUM_YEAR = String.raw`\s*(?:for|in\s+respect\s+of)\s+(?:the\s+)?(?:\d{4}\s+)?(?:financial|fiscal)?\s*year`;
 const NUM = String.raw`(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d*\.\d+|\d+)`;
 
 function flatten(text: string): string {
   return text
+    .normalize("NFKC") // ligatures PDF « ﬁ » → « fi »
     .replace(/\u00a0/g, " ")
     .replace(/[‐-―]/g, "-")
     .replace(/GH\s*[¢₵]/g, "GH¢")
     .replace(/GH\s*C\b/g, "GHC")
+    .replace(/(GH[¢CSPp]?|US\$)\s*[oO](?=\.\d)/g, "$1 0") // OCR : « GHS o.29 » → « GHS 0.29 »
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -50,17 +54,19 @@ function readAmount(cur: string | undefined, num: string, unit: string | undefin
   if (!Number.isFinite(v) || v <= 0) return null;
   const c = (cur ?? "").toUpperCase();
   const u = (unit ?? "").toLowerCase();
+  // « South African cents » (AGA) : ni GH₵ ni USD.
+  if (/SOUTH\s+AFRICAN|ZAR|RAND/.test(c)) return { dps: /CENTS?/.test(c) ? v / 100 : v, currency: "OTHER" };
   if (/US|\$|USD|CENT/.test(c) || /cents?/.test(u)) return { dps: /cents?/.test(u) || /CENT/.test(c) ? v / 100 : v, currency: "USD" };
   if (/GHP/.test(c) || /pesewa|ghp/.test(u)) return { dps: v / 100, currency: "GHS" };
   if (/GH|CEDI/.test(c) || /cedi/.test(u)) return { dps: v, currency: "GHS" };
-  if (/ZAR|RAND|\bR\b|NGN|₦|N\b/.test(c)) return { dps: v, currency: "OTHER" };
+  if (/ZAR|RAND|SOUTH\s+AFRICAN|\bR\b|NGN|₦|N\b/.test(c)) return { dps: /CENTS?/.test(c) ? v / 100 : v, currency: "OTHER" };
   return null;
 }
 
 // « dividend of GHS1.00 per share », « dividend of GH¢0.060 per share », « dividend of 8 pesewas per share »,
 // « dividend of GHp 25 per share », « dividend of US$0.11 per share », « dividend of 3.5 US cents per share ».
 const AMOUNT_RE = new RegExp(
-  String.raw`(final|interim|special|first\s+interim|second\s+interim|1st\s+interim|2nd\s+interim)?\s*dividends?\s+(?:payment\s+)?(?:of|amounting\s+to|at|is|:)\s+(?:an?\s+(?:amount|sum)\s+of\s+)?(GH¢|GHS|GHC|GHp|GH|Ghana\s+cedis?|US\s*\$|USD|US\s+cents?|ZAR|R|\$)?\s?${NUM}\s?(pesewas?|ghp|cedis?|us\s+cents?|cents?)?\s*(?:\([^)]{0,40}\)\s*)?(?:gross\s+)?per\s+(?:ordinary\s+|preference\s+)?share`,
+  String.raw`(final|interim|special|first\s+interim|second\s+interim|1st\s+interim|2nd\s+interim)?\s*dividends?\s+(per\s+share\s+)?(?:payment\s+)?(?:of|amounting\s+to|rate\s+to|at|is|:)\s+(?:an?\s+(?:amount|sum)\s+of\s+)?(?:an?\s+)?(GH¢|GHS|GHC|GHp|GH|Ghana\s+cedis?|US\s*\$|USD|US\s+cents?|South\s+African\s+cents?|ZAR|R|\$)?\s?(?:GHS|GHC|GH¢)?\s?${NUM}\s?(pesewas?|ghp|cedis?|us\s+cents?|cents?)?\s*(?:\([^)]{0,40}\)\s*)?(?:gross\s+)?(?:per\s+(?:ordinary\s+|preference\s+)?share|(?=${NUM_YEAR}))`,
   "gi",
 );
 // Tableau « Dividend per share: GH¢0.25 » / « Final Dividend Per Share GHS 0.30 ».
@@ -83,12 +89,13 @@ function typeOf(raw: string | undefined, context: string): GseDividendType {
 export function noticeFiscalYear(flat: string): number | null {
   const pats = [
     /in\s+respect\s+of\s+(?:the\s+)?(?:financial\s+year\s+(?:ended\s+)?(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:[a-z]+\s+)?)?(20\d\d)/i,
-    /(20\d\d)\s+(?:financial|fiscal)\s+year/i,
     /(?:financial|fiscal)\s+year\s+(?:ended|ending)?\s*(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:[a-z]+\s+)?(?:\d{1,2},?\s+)?(20\d\d)/i,
     /(?:year|period)\s+ended\s+(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:[a-z]+\s+)?(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?(20\d\d)/i,
     /(20\d\d)\s+(?:final|interim)\s+dividend/i,
     /(?:final|interim)\s+dividend\s+for\s+(?:the\s+year\s+)?(20\d\d)/i,
     /\bFY\s?(20\d\d)\b/i,
+    // « 2023 financial year » en dernier : « 2023 Annual General Meeting » ne doit pas primer sur « year ended … 2022 ».
+    /(20\d\d)\s+(?:financial|fiscal)\s+year/i,
   ];
   for (const re of pats) {
     const m = re.exec(flat);
@@ -164,11 +171,11 @@ export function parseGseDividendNotice(text: string): GseDividendNotice[] {
     });
   };
   for (const m of flat.matchAll(AMOUNT_RE)) {
-    const amount = readAmount(m[2], m[3], m[4]);
+    const amount = readAmount(m[3], m[4], m[5]);
     if (!amount) continue;
     // Phrase rappelant l'exercice précédent (« (2024: GH¢0.056 per share) ») : ignorée par construction.
     const ctx = flat.slice(Math.max(0, m.index! - 80), m.index! + m[0].length + 40);
-    push(typeOf(m[1], ctx), amount, flat.slice(Math.max(0, m.index! - 40), m.index! + m[0].length + 20));
+    push(typeOf(m[1] ?? (m[2] ? (/\bfinal\b/i.test(flat.slice(Math.max(0, m.index! - 30), m.index!)) ? "final" : /\binterim\b/i.test(flat.slice(Math.max(0, m.index! - 30), m.index!)) ? "interim" : undefined) : undefined), ctx), amount, flat.slice(Math.max(0, m.index! - 40), m.index! + m[0].length + 20));
   }
   if (out.length === 0) {
     for (const m of flat.matchAll(TABLE_RE)) {
@@ -203,14 +210,26 @@ export function dividendsByFiscalYear(
     const year = n.fiscalYear ?? (n.publishedAt ? Number(n.publishedAt.slice(0, 4)) - (n.type === "interim" ? 0 : 1) : null);
     if (year == null || !Number.isInteger(year)) continue;
     const cur = byYear.get(year) ?? { year, amount: 0, exDate: null, paymentDate: null, parts: [] };
-    const dup = cur.parts.find((p) => p.type === n.type && Math.abs(p.dps - n.dps) < 1e-9);
-    if (dup) {
-      dup.exDate = dup.exDate ?? n.exDate;
-      dup.paymentDate = dup.paymentDate ?? n.paymentDate;
+    const close = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+    type Part = GseDividendYear["parts"][number];
+    const merge = (into: Part) => {
+      into.exDate = into.exDate ?? n.exDate;
+      into.paymentDate = into.paymentDate ?? n.paymentDate;
+    };
+    const dup = cur.parts.find((p) => p.type === n.type && close(p.dps, n.dps));
+    // Même montant déjà lu comme « final »/« interim » puis répété sans qualificatif (« will qualify for the dividend of … ») :
+    // ce n'est pas un second versement.
+    const dupUnspec = n.type === "unspecified" ? cur.parts.find((p) => p.type !== "unspecified" && close(p.dps, n.dps)) : undefined;
+    const unspecIdx = n.type !== "unspecified" ? cur.parts.findIndex((p) => p.type === "unspecified" && close(p.dps, n.dps)) : -1;
+    if (dup) merge(dup);
+    else if (dupUnspec) merge(dupUnspec);
+    else if (unspecIdx >= 0) {
+      const prev = cur.parts[unspecIdx];
+      cur.parts[unspecIdx] = { type: n.type, dps: n.dps, exDate: n.exDate ?? prev.exDate, paymentDate: n.paymentDate ?? prev.paymentDate, url: n.url ?? prev.url };
     } else {
       // Deux « final » de montants différents pour un même exercice = rectificatif : on garde le dernier publié.
       const sameType = cur.parts.findIndex((p) => p.type === n.type && n.type !== "interim" && n.type !== "special");
-      const part = { type: n.type, dps: n.dps, exDate: n.exDate, paymentDate: n.paymentDate, url: n.url ?? null };
+      const part: Part = { type: n.type, dps: n.dps, exDate: n.exDate, paymentDate: n.paymentDate, url: n.url ?? null };
       if (sameType >= 0) cur.parts[sameType] = part;
       else cur.parts.push(part);
     }

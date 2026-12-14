@@ -32,6 +32,8 @@ describe("publications GSE : sitemap, nature, société", () => {
     expect(gseDisclosureKind("pr-144-2026-gcb-bank-plc-gcb-final-dividend-closure-of-register", "pressrelease")).toBe("DIVIDEND");
     expect(gseDisclosureKind("pr-120-2025-goil-plc-notice-of-annual-general-meeting", "pressrelease")).toBe("AGM");
     expect(gseDisclosureKind("pr-200-2024-xyz-closure-of-register", "pressrelease")).toBe("CLOSURE");
+    expect(gseDisclosureKind("pr-no-106-2026-unilever-ghana-plc-unil-report-and-financial-statements-december-31-2025", "financial-statement")).toBe("ANNUAL_FS");
+    expect(gseDisclosureKind("pr-026-goil-plc-unaudited-financial-statements-for-the-year-ended-december-31-2025", "financial-statement")).toBe("INTERIM_FS");
   });
 
   it("attribue la société : catégorie de page, anciens noms, ambiguïtés", () => {
