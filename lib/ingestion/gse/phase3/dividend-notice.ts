@@ -55,7 +55,7 @@ function readAmount(cur: string | undefined, num: string, unit: string | undefin
   const c = (cur ?? "").toUpperCase();
   const u = (unit ?? "").toLowerCase();
   // « South African cents » (AGA) : ni GH₵ ni USD.
-  if (/SOUTH\s+AFRICAN|ZAR|RAND/.test(c)) return { dps: /CENTS?/.test(c) ? v / 100 : v, currency: "OTHER" };
+  if (/SOUTH\s+AFRICAN|ZAR|RAND/.test(c) || /south\s+african/.test(u)) return { dps: /CENTS?/.test(c) || /cents?/.test(u) ? v / 100 : v, currency: "OTHER" };
   if (/US|\$|USD|CENT/.test(c) || /cents?/.test(u)) return { dps: /cents?/.test(u) || /CENT/.test(c) ? v / 100 : v, currency: "USD" };
   if (/GHP/.test(c) || /pesewa|ghp/.test(u)) return { dps: v / 100, currency: "GHS" };
   if (/GH|CEDI/.test(c) || /cedi/.test(u)) return { dps: v, currency: "GHS" };
@@ -66,7 +66,7 @@ function readAmount(cur: string | undefined, num: string, unit: string | undefin
 // « dividend of GHS1.00 per share », « dividend of GH¢0.060 per share », « dividend of 8 pesewas per share »,
 // « dividend of GHp 25 per share », « dividend of US$0.11 per share », « dividend of 3.5 US cents per share ».
 const AMOUNT_RE = new RegExp(
-  String.raw`(final|interim|special|first\s+interim|second\s+interim|1st\s+interim|2nd\s+interim)?\s*dividends?\s+(per\s+share\s+)?(?:payment\s+)?(?:of|amounting\s+to|rate\s+to|at|is|:)\s+(?:an?\s+(?:amount|sum)\s+of\s+)?(?:an?\s+)?(GH¢|GHS|GHC|GHp|GH|Ghana\s+cedis?|US\s*\$|USD|US\s+cents?|South\s+African\s+cents?|ZAR|R|\$)?\s?(?:GHS|GHC|GH¢)?\s?${NUM}\s?(pesewas?|ghp|cedis?|us\s+cents?|cents?)?\s*(?:\([^)]{0,40}\)\s*)?(?:gross\s+)?(?:per\s+(?:ordinary\s+|preference\s+)?share|(?=${NUM_YEAR}))`,
+  String.raw`(final|interim|special|first\s+interim|second\s+interim|1st\s+interim|2nd\s+interim)?\s*dividends?\s+(per\s+share\s+)?(?:payment\s+)?(?:of|amounting\s+to|rate\s+to|at|is|:)\s+(?:an?\s+(?:amount|sum)\s+of\s+)?(?:an?\s+)?(GH¢|GHS|GHC|GHp|GH|Ghana\s+cedis?|US\s*\$|USD|US\s+cents?|South\s+African\s+cents?|ZAR|R|\$)?\s?(?:GHS|GHC|GH¢)?\s?${NUM}\s?(pesewas?|ghp|cedis?|south\s+african\s+cents?|us\s+cents?|cents?)?\s*(?:\([^)]{0,40}\)\s*)?(?:gross\s+)?(?:per\s+(?:ordinary\s+|preference\s+)?share|(?=${NUM_YEAR}))`,
   "gi",
 );
 // Tableau « Dividend per share: GH¢0.25 » / « Final Dividend Per Share GHS 0.30 ».
@@ -92,7 +92,9 @@ export function noticeFiscalYear(flat: string): number | null {
     /(?:financial|fiscal)\s+year\s+(?:ended|ending)?\s*(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:[a-z]+\s+)?(?:\d{1,2},?\s+)?(20\d\d)/i,
     /(?:year|period)\s+ended\s+(?:\d{1,2}(?:st|nd|rd|th)?\s+)?(?:[a-z]+\s+)?(?:\d{1,2}(?:st|nd|rd|th)?,?\s+)?(20\d\d)/i,
     /(20\d\d)\s+(?:final|interim)\s+dividend/i,
-    /(?:final|interim)\s+dividend\s+for\s+(?:the\s+year\s+)?(20\d\d)/i,
+    // « for the 2011 financial year » avant « The final dividend for 2010 was … » (rappel de l'exercice précédent).
+    /for\s+the\s+(20\d\d)\s+(?:financial|fiscal)\s+year/i,
+    /(?:final|interim)\s+dividend\s+for\s+(?:the\s+year\s+)?(20\d\d)(?!\s+was)/i,
     /\bFY\s?(20\d\d)\b/i,
     // « 2023 financial year » en dernier : « 2023 Annual General Meeting » ne doit pas primer sur « year ended … 2022 ».
     /(20\d\d)\s+(?:financial|fiscal)\s+year/i,

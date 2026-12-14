@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  gseDisclosureBodyText,
   attributeGseTicker,
   gseDisclosureKind,
   parseGseDisclosurePage,
@@ -45,6 +46,16 @@ describe("publications GSE : sitemap, nature, société", () => {
     // Tullow cité dans un communiqué TotalEnergies : l'émetteur est en tête du slug.
     expect(attributeGseTicker("pr-050-2024-totalenergies-marketing-ghana-results-tullow", KNOWN)).toBe("TOTAL");
     expect(attributeGseTicker("pr-051-2024-market-report", KNOWN)).toBeNull();
+  });
+
+  it("lit le corps HTML d'un avis sans PDF", () => {
+    const html = '<html><body><div class="content-inner"><p>Final Dividend GCB has announced a final dividend of GH\u00a20.30 per share.</p></div></body></html>';
+    expect(gseDisclosureBodyText(html)).toMatch(/final dividend of GH\u00a20\.30 per share/);
+    expect(gseDisclosureBodyText("<html><body><p>rien</p></body></html>")).toBeNull();
+  });
+
+  it("préférentielles SCB avec une année dans le slug", () => {
+    expect(attributeGseTicker("pr-180-2022-scb-march-2022-preference-share-dividend-payment", KNOWN, "scb-pref")).toBe("SCBPREF");
   });
 
   it("période et libellé", () => {
@@ -100,6 +111,32 @@ describe("avis de dividende GSE", () => {
     expect(years).toHaveLength(1);
     expect(years[0].year).toBe(2025);
     expect(years[0].amount).toBeCloseTo(0.35, 6);
+  });
+
+  it("« dividend per share of GHS… for the financial year » (ACCESS), ligatures PDF, OCR « o.29 » (FAB)", () => {
+    const [a] = parseGseDividendNotice("the shareholders approved the payment of a \ufb01nal dividend per share of GHS0.6240 for the \ufb01nancial year ended 31st December 2025.");
+    expect(a).toMatchObject({ dps: 0.624, currency: "GHS", type: "final", fiscalYear: 2025 });
+    const [f] = parseGseDividendNotice("to pay a final dividend of GHS o.29 per share for the 2025 financial year");
+    expect(f).toMatchObject({ dps: 0.29, currency: "GHS", fiscalYear: 2025 });
+    const [r] = parseGseDividendNotice("amend the Bank's final dividend rate to GHS o.264388 per share.");
+    expect(r).toMatchObject({ dps: 0.264388 });
+  });
+
+  it("« South African cents » n'est pas un montant en dollars ; rappel « for 2010 was » ignoré", () => {
+    const [z] = parseGseDividendNotice("declared an interim dividend of 80 South African cents per share");
+    expect(z).toMatchObject({ dps: 0.8, currency: "OTHER" });
+    const [s] = parseGseDividendNotice("payment of a final dividend of GH¢3.05 per share for the 2011 financial year. The final dividend for 2010 was GH1.267 per share.");
+    expect(s.fiscalYear).toBe(2011);
+  });
+
+  it("un montant répété sans qualificatif ne compte pas deux fois", () => {
+    const years = dividendsByFiscalYear([
+      { ...base(), type: "final", dps: 0.005, fiscalYear: 2008 },
+      { ...base(), type: "unspecified", dps: 0.005, fiscalYear: 2008 },
+    ]);
+    expect(years).toHaveLength(1);
+    expect(years[0].amount).toBeCloseTo(0.005, 6);
+    expect(years[0].parts[0].type).toBe("final");
   });
 
   it("date d'AG", () => {
