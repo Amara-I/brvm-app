@@ -146,6 +146,11 @@ export const ngx = {
       chartOnly: "Graphique seul",
       priceAnomaly: "Cours à vérifier",
       priceAnomalyTitle: "Cours aberrants : tendance et risque écartés de la note.",
+      illiquid: "Très peu échangé",
+      illiquidTitle:
+        "Moins de la moitié des 60 dernières séances ont eu un échange : le cours est surtout reporté. Tendance et risque écartés de la note, signal neutralisé, confiance faible.",
+      thinTrading: "Peu échangé",
+      thinTradingTitle: "Titre peu actif : confiance de la note et du signal plafonnée à « moyenne ».",
       partial: "Partiel",
       stale: "Comptes {year}",
       staleTitle: "Derniers comptes publiés en {year} : fondamentaux exclus.",
@@ -571,6 +576,10 @@ export const ngx = {
         "Derniers comptes publiés : exercice {year}, soit plus de 2 ans. Les piliers fondamentaux sont exclus de la note.",
       priceAnomalyNote:
         "Le cours de cette société présente des variations extrêmes (volatilité ou performance aberrante), souvent le signe d'une opération sur titres ou d'une erreur de cotation non corrigée. Tendance et risque sont écartés de la note, qui repose sur les seuls fondamentaux.",
+      illiquidNote:
+        "Ce titre a été très peu échangé ces dernières semaines (moins de la moitié des 60 dernières séances avec un échange) : son cours est surtout reporté d'une séance à l'autre. La tendance et la volatilité sont écartées de la note, le signal technique est neutralisé et la confiance reste faible. La liquidité garde sa place dans le pilier risque.",
+      thinTradingNote:
+        "Ce titre est peu échangé (moins de 80 % des 60 dernières séances avec un échange) : la confiance de la note est plafonnée à « moyenne ».",
       noneNote: "Données insuffisantes pour calculer une note.",
       modeLabel: "Données utilisées",
       confidenceLabel: "Confiance",

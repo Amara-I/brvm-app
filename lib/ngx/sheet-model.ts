@@ -11,6 +11,7 @@ import {
   type NgxProfileFundamentals,
   type RatioRowLike,
 } from "./fundamentals";
+import { restoreNoTradeVolumes } from "@/lib/markets/liquidity-calibration";
 import { priceStats, type PricePoint, type PriceStats } from "./price-stats";
 import { computeNgxScore, type NgxScore } from "./score";
 import { cleanNgxName, ngxSectorGroup, type NgxSectorGroup } from "./sectors";
@@ -192,6 +193,8 @@ export interface NgxChartAnalysis {
 }
 
 export interface NgxSheetModel {
+  /** Place de cotation (absente = NGX) : calibrage de liquidité de la note et de la conclusion Trading. */
+  market?: string;
   ticker: string;
   name: string;
   tier: "FULL" | "COMING_SOON";
@@ -443,8 +446,10 @@ export function buildChartAnalysis(
   };
 }
 
-export function buildNgxSheet(input: SheetInput): NgxSheetModel {
-  const { company } = input;
+export function buildNgxSheet(rawInput: SheetInput): NgxSheetModel {
+  const { company } = rawInput;
+  // Cache compact des séries : un volume absent y vaut « sans échange » (GSE). On le rétablit pour lire la même liquidité partout.
+  const input: SheetInput = { ...rawInput, series: restoreNoTradeVolumes(company.exchange, rawInput.series) };
   const group = ngxSectorGroup(company.ticker, company.sectorSlug || company.sectorName, company.exchange);
   const meta = parseNgxProfileMeta(company.profileMeta);
   const years = buildFinancialYears(company.ratios, meta);
@@ -567,6 +572,7 @@ export function buildNgxSheet(input: SheetInput): NgxSheetModel {
     payoutPercent: payoutLatest,
     dividendGrowthPercent: dividendGrowth,
     price: stats,
+    market: company.exchange,
   };
 
   const fullTier = years.length > 0;
@@ -587,6 +593,7 @@ export function buildNgxSheet(input: SheetInput): NgxSheetModel {
     .slice(0, 12);
 
   const model: Omit<NgxSheetModel, "score"> = {
+    market: company.exchange,
     ticker: company.ticker,
     name: cleanNgxName(company.name),
     tier: fullTier ? "FULL" : "COMING_SOON",

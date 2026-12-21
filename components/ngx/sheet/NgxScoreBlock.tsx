@@ -216,7 +216,7 @@ export default function NgxScoreBlock({
           </div>
         </dl>
       </div>
-      {score.mode === "CHART_ONLY" ? (
+      {score.mode === "CHART_ONLY" && !score.illiquid ? (
         <p className={styles.disclaimer}>
           {t("ngx.sheet.score.chartOnlyNote")}
         </p>
@@ -227,6 +227,11 @@ export default function NgxScoreBlock({
         </p>
       ) : null}
       {score.priceAnomaly ? <p className={styles.disclaimer}>{t("ngx.sheet.score.priceAnomalyNote")}</p> : null}
+      {score.illiquid ? (
+        <p className={styles.disclaimer}>{t("ngx.sheet.score.illiquidNote")}</p>
+      ) : score.thinTrading ? (
+        <p className={styles.disclaimer}>{t("ngx.sheet.score.thinTradingNote")}</p>
+      ) : null}
       {score.mode === "NONE" ? (
         <p className={styles.disclaimer}>{t("ngx.sheet.score.noneNote")}</p>
       ) : null}

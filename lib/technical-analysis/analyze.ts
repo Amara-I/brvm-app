@@ -2,6 +2,7 @@
 
 import { barsFromCloses, CHART_BARS, recentBars, SIGNAL_WINDOW } from "./bars";
 import { indicatorSnapshot } from "./indicators";
+import type { LiquidityGuard } from "@/lib/markets/liquidity-calibration";
 import { assessLiquidity } from "./liquidity";
 import { buildScenarios } from "./scenarios";
 import { decideSignal } from "./signal";
@@ -18,6 +19,8 @@ export interface AnalyzeOptions {
   timingParams?: TimingParams;
   /** Réglages des déclencheurs d'entrée (backtest uniquement). */
   entryParams?: EntryParams;
+  /** Garde-fou de liquidité d'un marché étroit (GSE) ; absent = BRVM / NGX, comportement inchangé. */
+  liquidityGuard?: LiquidityGuard | null;
 }
 
 export function analyzePriceHistory(points: CloseInput[], options: AnalyzeOptions = {}): TechnicalAnalysis {
@@ -28,11 +31,11 @@ export function analyzePriceHistory(points: CloseInput[], options: AnalyzeOption
   const signalBars = recentBars(bars, SIGNAL_WINDOW);
   const indicators = indicatorSnapshot(signalBars);
   const structure = readStructure(signalBars, indicators);
-  const liquidity = assessLiquidity(signalBars);
+  const liquidity = assessLiquidity(signalBars, options.liquidityGuard ?? null);
   const zones = detectSupportResistance(bars, indicators.atr14);
   const timing = assessTiming(signalBars, structure, options.timingParams ?? DEFAULT_TIMING_PARAMS);
   const entry = detectEntry(signalBars, options.entryParams ?? DEFAULT_ENTRY_PARAMS);
-  const signal = decideSignal(timing, structure, signalBars.length, liquidity.illiquid, entry);
+  const signal = decideSignal(timing, structure, signalBars.length, liquidity.illiquid, entry, liquidity.guard ?? null);
   const scenarios = buildScenarios(structure, zones, timing.score, liquidity, currency);
   return {
     currency,

@@ -39,6 +39,9 @@ export interface NgxScreenerRow {
   hasFundamentals: boolean;
   staleAccountsYear: number | null;
   priceAnomaly: boolean;
+  /** Marché étroit : titre quasi inactif (tendance et risque écartés, confiance faible) ou peu échangé (confiance plafonnée). */
+  illiquid: boolean;
+  thinTrading: boolean;
   mode: NgxScoreMode;
   confidence: NgxScoreConfidence;
   band: NgxScoreBand | null;
@@ -186,6 +189,8 @@ async function loadNgxScreenerUncached(
       hasFundamentals: score.mode === "FULL" || score.mode === "PARTIAL",
       staleAccountsYear: score.staleAccountsYear,
       priceAnomaly: score.priceAnomaly,
+      illiquid: score.illiquid,
+      thinTrading: score.thinTrading,
       mode: score.mode,
       confidence: score.confidence,
       band: score.band,

@@ -4,6 +4,7 @@
 // Montants en FCFA / Mds FCFA. Toute donnée absente reste null (affichage N/D).
 // Le score de la fiche (calcMetrics) n'est ni relu ni recalculé ici.
 
+import { liquidityCalibration } from "@/lib/markets/liquidity-calibration";
 import type { LiveMarketCode } from "@/lib/markets/registry";
 import type { OutlookSynthesis } from "@/lib/outlook/synthesis";
 import { PORTFOLIO_TYPE_IDS, type PortfolioTypeId } from "@/lib/portfolio-types/constants";
@@ -96,7 +97,7 @@ export const BRVM_VALUE_BANDS = {
 export type FundamentalMarket = LiveMarketCode;
 
 /**
- * Seuils de liquidité par place. NGX : ceux de la politique Trading NGX
+ * Seuils de liquidité par place. NGX et GSE : lib/markets/liquidity-calibration.ts ; NGX = ceux de la politique Trading NGX
  * (lib/ngx/policy.ts, en nairas). Aucun seuil de volume en titres n'est
  * défini pour la NGX : seule la valeur échangée et la part de séances actives comptent.
  */
@@ -112,24 +113,9 @@ export const LIQUIDITY_BANDS: Record<
     shareIlliquidBelow: BRVM_SHARE_VOLUME.illiquidBelow,
     shareThinBelow: BRVM_SHARE_VOLUME.thinBelow,
   },
-  NGX: {
-    ok: POLICY_THRESHOLDS.trading.liquidityOk,
-    low: POLICY_THRESHOLDS.trading.liquidityLow,
-    tradedRatioOk: POLICY_THRESHOLDS.trading.tradedRatio,
-    noTradeIlliquidBelow: 0.5,
-    shareIlliquidBelow: null,
-    shareThinBelow: null,
-  },
-  // GSE (cédis) : marché étroit, beaucoup de séances sans échange. Seuils provisoires
-  // en valeur échangée (calibrage phase 4.1) ; pas de seuil de volume en titres.
-  GSE: {
-    ok: 100_000,
-    low: 10_000,
-    tradedRatioOk: 0.6,
-    noTradeIlliquidBelow: 0.5,
-    shareIlliquidBelow: null,
-    shareThinBelow: null,
-  },
+  // NGX (nairas) et GSE (cédis) : seuils de lib/markets/liquidity-calibration.ts, même source que la note et la conclusion Trading.
+  NGX: { ...liquidityCalibration("NGX").bands, shareIlliquidBelow: null, shareThinBelow: null },
+  GSE: { ...liquidityCalibration("GSE").bands, shareIlliquidBelow: null, shareThinBelow: null },
 };
 
 export type LiquidityLevel = "OK" | "THIN" | "ILLIQUID" | "ND";

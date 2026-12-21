@@ -189,4 +189,4 @@ y passe live avec le registre).
 - ETF (GLD) : présentés au niveau des indices (`NgxEtfStrip`) et fiche réduite.
 - `GSE_MCAP` : série auxiliaire, jamais listée comme indice ; sert la
   capitalisation officielle de la carte GSE de l'accueil (`indices.marketCapCode`).
-- Seuils de liquidité GSE (`LIQUIDITY_BANDS.GSE`) provisoires, à calibrer en 4.1.
+- Seuils de liquidité GSE : calibrés en 4.1 (`lib/markets/liquidity-calibration.ts`, voir `docs/gse-analyse.md`).
