@@ -285,6 +285,14 @@ export default function NgxScreenerTable({
                           {t("ngx.screener.tags.priceAnomaly")}
                         </span>
                       ) : null}
+                      {r.illiquid || r.thinTrading ? (
+                        <span
+                          className={local.tag}
+                          title={t(r.illiquid ? "ngx.screener.tags.illiquidTitle" : "ngx.screener.tags.thinTradingTitle")}
+                        >
+                          {t(r.illiquid ? "ngx.screener.tags.illiquid" : "ngx.screener.tags.thinTrading")}
+                        </span>
+                      ) : null}
                       {r.staleAccountsYear != null ? (
                         <span className={local.tag} title={t("ngx.screener.tags.staleTitle", { year: r.staleAccountsYear })}>
                           {t("ngx.screener.tags.stale", { year: r.staleAccountsYear })}

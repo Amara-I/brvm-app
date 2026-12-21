@@ -1,7 +1,8 @@
 // Drapeaux de liquidité par titre, rangés dans `companies.profile_meta.liquidity`
 // (aucune migration). Écrits par l'ingestion GSE (phase 1.2), lus plus tard
-// par les signaux (phase 4.1 : signal technique neutralisé si trop de séances
-// sans échange). Par séance, le drapeau est `price_history.volume = 0`.
+// par la fiche (pastille « Sans échange »). Le signal technique et la note lisent la part
+// de séances avec échange dans les volumes (`lib/markets/liquidity-calibration.ts`, phase 4.1).
+// Par séance, le drapeau est `price_history.volume = 0`.
 //
 // Mise à jour idempotente : seules les séances postérieures à `lastSession`
 // sont prises en compte ; relancer le cron sur la même séance ne change rien.

@@ -45,7 +45,9 @@ export function decideSignal(
   structure: StructureSnapshot,
   bars: number,
   illiquid: boolean,
-  entry?: EntryState
+  entry?: EntryState,
+  /** Garde-fou de marché étroit (GSE) : "neutralized" force Conserver, "capped" plafonne la confiance à Moyenne. */
+  guard?: "neutralized" | "capped" | null
 ): TechnicalSignal {
   const timing = typeof assessment === "number" ? assessment : assessment.score;
   const rsi = structure.rsi14;
@@ -72,6 +74,7 @@ export function decideSignal(
   }
 
   let confidence = confidenceFor(bars, label, structure, illiquid);
+  if (guard === "capped" && confidence === "Élevée") confidence = "Moyenne";
   if (illiquid) {
     confidence = "Faible";
     if (Math.abs(timing) < 20) label = "CONSERVER";
@@ -83,6 +86,11 @@ export function decideSignal(
   }
   if (confidence === "Faible" && !illiquid && (label === "ACHAT FORT" || label === "VENDRE")) {
     label = downgrade(label);
+  }
+  if (guard === "neutralized") {
+    // Cours surtout reporté : aucun déclencheur n'est fiable, ni à l'achat ni à la vente.
+    label = "CONSERVER";
+    confidence = "Faible";
   }
   const stage = entry && label !== "CONSERVER" ? entry.stage : "none";
   return {

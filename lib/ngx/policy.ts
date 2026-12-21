@@ -2,6 +2,7 @@
 // Chaque critère renvoie un statut et la valeur mesurée ; l'interface affiche libellé + seuil.
 // Aucune phrase n'est « rédigée » : c'est une lecture de règles, pas un conseil d'investissement.
 
+import { liquidityCalibration } from "@/lib/markets/liquidity-calibration";
 import type { PortfolioTypeId } from "@/lib/portfolio-types/constants";
 import { PORTFOLIO_TYPE_IDS } from "@/lib/portfolio-types/constants";
 import type { PriceStats } from "./price-stats";
@@ -67,6 +68,8 @@ export interface PolicyFacts {
   /** DPS le plus récent ≥ DPS le plus ancien sur ≥ 3 exercices : ratio en % de variation. */
   dividendGrowthPercent: number | null;
   price: PriceStats;
+  /** Place de cotation (absente = NGX) : seuils de liquidité en devise locale. */
+  market?: string;
   /**
    * Liquidité déjà jugée pour un autre marché (seuils en devise locale, séances sans échange).
    * Absente : la règle NGX en nairas s'applique, inchangée.
@@ -74,7 +77,9 @@ export interface PolicyFacts {
   liquidityOverride?: Pick<PolicyCriterion, "status" | "value" | "threshold">;
 }
 
-/** Seuils indicatifs. Ils sont affichés tels quels sur la fiche. */
+const NGX_LIQUIDITY = liquidityCalibration("NGX").bands;
+
+/** Seuils indicatifs. Ils sont affichés tels quels sur la fiche. Liquidité : NGX en ₦ (autres places : lib/markets/liquidity-calibration.ts). */
 export const POLICY_THRESHOLDS = {
   growth: { revenueCagr: 10, earningsCagr: 10, roe: 15, roeLow: 8 },
   rente: {
@@ -86,9 +91,9 @@ export const POLICY_THRESHOLDS = {
     payoutMax: 100,
   },
   trading: {
-    liquidityOk: 100_000_000,
-    liquidityLow: 10_000_000,
-    tradedRatio: 0.8,
+    liquidityOk: NGX_LIQUIDITY.ok,
+    liquidityLow: NGX_LIQUIDITY.low,
+    tradedRatio: NGX_LIQUIDITY.tradedRatioOk,
     momentum3m: 0,
     momentumFloor: -5,
     volMin: 15,
@@ -155,18 +160,23 @@ function consistency(facts: PolicyFacts): PolicyCriterion {
   };
 }
 
-function liquidity(price: PriceStats, override?: PolicyFacts["liquidityOverride"]): PolicyCriterion {
+function liquidity(price: PriceStats, override?: PolicyFacts["liquidityOverride"], market?: string): PolicyCriterion {
   if (override) return { key: "liquidity", ...override };
-  const t = POLICY_THRESHOLDS.trading;
+  // Seuils de la place, en devise locale (NGX : ₦, inchangés ; GSE : GH₵).
+  const b = liquidityCalibration(market).bands;
   const v = price.avgDailyValueNgn;
-  if (v == null || price.tradedSessionsRatio == null) return nd("liquidity", t.liquidityOk);
-  const active = price.tradedSessionsRatio >= t.tradedRatio;
+  if (v == null || price.tradedSessionsRatio == null) return nd("liquidity", b.ok);
+  const active = price.tradedSessionsRatio >= b.tradedRatioOk;
   return {
     key: "liquidity",
     value: v,
-    threshold: t.liquidityOk,
+    threshold: b.ok,
     status:
-      v >= t.liquidityOk && active ? "OK" : v >= t.liquidityLow && price.tradedSessionsRatio >= 0.5 ? "NEUTRAL" : "KO",
+      v >= b.ok && active
+        ? "OK"
+        : v >= b.low && price.tradedSessionsRatio >= b.noTradeIlliquidBelow
+          ? "NEUTRAL"
+          : "KO",
   };
 }
 
@@ -238,12 +248,18 @@ export function concludeForPolicy(type: PortfolioTypeId, f: PolicyFacts): Policy
               threshold: T.trading.volMax,
               status: vol >= T.trading.volMin && vol <= T.trading.volMax ? "OK" : "NEUTRAL",
             };
-      return evaluate(type, [
+      const liquidityCrit = liquidity(f.price, f.liquidityOverride, f.market);
+      const conclusion = evaluate(type, [
         trend(f.price),
         graded("momentum3m", f.price.return3mPercent, T.trading.momentum3m, T.trading.momentumFloor),
-        liquidity(f.price, f.liquidityOverride),
+        liquidityCrit,
         volatility,
       ]);
+      // Marché étroit (GSE) : un titre qu'on ne peut pas échanger n'est jamais « favorable » au trading.
+      if (liquidityCalibration(f.market).guard && liquidityCrit.status === "KO" && conclusion.verdict === "FAVORABLE") {
+        return { ...conclusion, verdict: "MIXED" };
+      }
+      return conclusion;
     }
     case "CROISSANCE_MAX":
       return evaluate(type, [
@@ -253,7 +269,7 @@ export function concludeForPolicy(type: PortfolioTypeId, f: PolicyFacts): Policy
           : cagrCriterion("earningsGrowth", f.netIncomeCagrPercent, earningsPositive, T.max.earningsCagr),
         graded("momentum1y", f.price.return1yPercent, T.max.momentum1y, 0),
         graded("drawdown", f.price.drawdownFromHighPercent, T.max.drawdownOk, T.max.drawdownMax, false),
-        liquidity(f.price, f.liquidityOverride),
+        liquidity(f.price, f.liquidityOverride, f.market),
         valuationCriterion(f.valuationVerdict),
       ]);
   }

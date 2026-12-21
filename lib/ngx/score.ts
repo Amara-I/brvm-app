@@ -11,6 +11,7 @@
 
 import type { PortfolioTypeId } from "@/lib/portfolio-types/constants";
 import { PORTFOLIO_TYPE_IDS } from "@/lib/portfolio-types/constants";
+import { liquidityCalibration, tradedGuardLevel } from "@/lib/markets/liquidity-calibration";
 import type { NgxConfidence, NgxFinancialYear } from "./fundamentals";
 import type { NgxSheetModel } from "./sheet-model";
 
@@ -93,6 +94,13 @@ export interface NgxScore {
   confirmedShare: number | null;
   /** Série de cours aberrante (volatilité ou performance extrêmes) : tendance et risque écartés de la note. */
   priceAnomaly: boolean;
+  /**
+   * Titre quasi inactif (marché étroit, ex. GSE) : trop peu de séances avec échange, le cours est surtout reporté.
+   * Tendance et volatilité sont écartées ; seule la liquidité garde le pilier risque. Confiance faible.
+   */
+  illiquid: boolean;
+  /** Titre peu échangé sans être inactif : confiance de la note plafonnée à « moyenne ». */
+  thinTrading: boolean;
   /** Dernier exercice publié quand il a plus de 2 ans : fondamentaux exclus. */
   staleAccountsYear: number | null;
   pillars: Record<NgxPillarKey, NgxPillar>;
@@ -138,7 +146,6 @@ const CURVES = {
   mom1y: [[-40, 5], [-15, 25], [0, 45], [20, 70], [60, 92], [120, 100]],
   drawdown: [[0, 100], [10, 80], [25, 50], [40, 25], [60, 5]],
   volatility: [[10, 95], [25, 75], [40, 50], [60, 25], [90, 5]],
-  liquidity: [[1e6, 5], [1e7, 25], [5e7, 50], [1e8, 75], [5e8, 95], [2e9, 100]],
 } as const satisfies Record<string, ReadonlyArray<readonly [number, number]>>;
 
 function worst(...c: Array<NgxConfidence | null | undefined>): NgxConfidence | null {
@@ -314,13 +321,16 @@ function momentumPillar(m: ScoreInput): NgxPillar {
   return pillar("momentum", list, 1);
 }
 
-function riskPillar(m: ScoreInput): NgxPillar {
+/** `liquidityOnly` : cours surtout reporté, drawdown et volatilité (artificiellement bas) ne mesurent plus le risque. */
+function riskPillar(m: ScoreInput, liquidityOnly = false): NgxPillar {
   const p = m.price.stats;
   const list: Comp[] = [];
-  if (p.drawdownFromHighPercent != null) list.push(comp("drawdown", p.drawdownFromHighPercent, lin(p.drawdownFromHighPercent, CURVES.drawdown), 0.3, "market"));
-  if (p.volatilityPercent != null) list.push(comp("volatility", p.volatilityPercent, lin(p.volatilityPercent, CURVES.volatility), 0.3, "market"));
+  if (!liquidityOnly) {
+    if (p.drawdownFromHighPercent != null) list.push(comp("drawdown", p.drawdownFromHighPercent, lin(p.drawdownFromHighPercent, CURVES.drawdown), 0.3, "market"));
+    if (p.volatilityPercent != null) list.push(comp("volatility", p.volatilityPercent, lin(p.volatilityPercent, CURVES.volatility), 0.3, "market"));
+  }
   if (p.avgDailyValueNgn != null && p.tradedSessionsRatio != null) {
-    const pts = lin(p.avgDailyValueNgn, CURVES.liquidity) * (0.4 + 0.6 * p.tradedSessionsRatio);
+    const pts = lin(p.avgDailyValueNgn, liquidityCalibration(m.market).scoreCurve) * (0.4 + 0.6 * p.tradedSessionsRatio);
     list.push(comp("liquidity", p.avgDailyValueNgn, pts, 0.4, "market"));
   }
   return pillar("risk", list, 1);
@@ -367,13 +377,14 @@ export function computeNgxScore(m: ScoreInput): NgxScore {
   const priceAnomaly =
     (st.volatilityPercent != null && st.volatilityPercent > PRICE_ANOMALY_VOLATILITY_PERCENT) ||
     [st.return3mPercent, st.return1yPercent].some((r) => r != null && Math.abs(r) > PRICE_ANOMALY_RETURN_PERCENT);
+  const guard = priceAnomaly ? "ok" : tradedGuardLevel(m.market, st.tradedSessionsRatio);
   const pillars: Record<NgxPillarKey, NgxPillar> = {
     growth: hasFundamentals ? growthPillar(m) : empty("growth"),
     quality: hasFundamentals ? qualityPillar(m) : empty("quality"),
     valuation: hasFundamentals ? valuationPillar(m) : empty("valuation"),
     dividends: hasFundamentals ? dividendsPillar(m) : empty("dividends"),
-    momentum: priceAnomaly ? empty("momentum") : momentumPillar(m),
-    risk: priceAnomaly ? empty("risk") : riskPillar(m),
+    momentum: priceAnomaly || guard === "neutralized" ? empty("momentum") : momentumPillar(m),
+    risk: priceAnomaly ? empty("risk") : riskPillar(m, guard === "neutralized"),
   };
 
   const fundamentalCount = NGX_FUNDAMENTAL_PILLARS.filter((k) => pillars[k].score != null).length;
@@ -401,12 +412,14 @@ export function computeNgxScore(m: ScoreInput): NgxScore {
     }
   }
   const confirmedShare = wAll > 0 ? wHigh / wAll : null;
-  const confidence: NgxScoreConfidence =
+  let confidence: NgxScoreConfidence =
     mode === "FULL" && marketCount === 2 && (confirmedShare ?? 0) >= 0.4
       ? "HIGH"
       : fundamentalCount >= 2
         ? "MEDIUM"
         : "LOW";
+  if (guard === "neutralized") confidence = "LOW";
+  else if (guard === "capped" && confidence === "HIGH") confidence = "MEDIUM";
 
   return {
     mode,
@@ -415,6 +428,8 @@ export function computeNgxScore(m: ScoreInput): NgxScore {
     confidence,
     confirmedShare,
     priceAnomaly,
+    illiquid: guard === "neutralized",
+    thinTrading: guard === "capped",
     staleAccountsYear: stale,
     pillars,
     policies,

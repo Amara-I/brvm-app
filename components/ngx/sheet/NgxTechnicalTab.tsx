@@ -9,6 +9,7 @@ import type { ChartUniverseItem } from "@/components/charts/ChartWorkbench";
 import TechnicalAnalysisPanel from "@/components/actions/TechnicalAnalysisPanel";
 import LockedTeaser from "@/components/entitlements/LockedTeaser";
 import { useI18n } from "@/components/i18n/I18nProvider";
+import { liquidityCalibration, restoreNoTradeVolumes } from "@/lib/markets/liquidity-calibration";
 import { MARKET_REGISTRY } from "@/lib/markets/registry";
 import type { ListingCurrency } from "@/lib/markets/listing-scope";
 import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
@@ -52,7 +53,12 @@ export default function NgxTechnicalTab({
         return;
       }
       if (points.length === 0) return;
-      setAnalysis(analyzePriceHistory(points, { currency: MARKET_REGISTRY[market].currency.code as ListingCurrency }));
+      setAnalysis(
+        analyzePriceHistory(restoreNoTradeVolumes(market, points), {
+          currency: MARKET_REGISTRY[market].currency.code as ListingCurrency,
+          liquidityGuard: liquidityCalibration(market).guard,
+        }),
+      );
     },
     [symbol, initialAnalysis, market],
   );

@@ -146,6 +146,11 @@ export const ngx = {
       chartOnly: "Chart only",
       priceAnomaly: "Check price",
       priceAnomalyTitle: "Outlier prices: trend and risk left out of the score.",
+      illiquid: "Very thinly traded",
+      illiquidTitle:
+        "Fewer than half of the last 60 sessions had a trade: the price is mostly carried forward. Trend and risk are left out of the score, the signal is neutralised and confidence is low.",
+      thinTrading: "Thinly traded",
+      thinTradingTitle: "Low-activity stock: score and signal confidence capped at medium.",
       partial: "Partial",
       stale: "Accounts {year}",
       staleTitle: "Latest accounts published in {year}: fundamentals left out.",
@@ -571,6 +576,10 @@ export const ngx = {
         "Latest published accounts: fiscal year {year}, more than 2 years ago. The fundamental pillars are left out of the score.",
       priceAnomalyNote:
         "This company's share price shows extreme moves (outlier volatility or performance), often a sign of an uncorrected corporate action or a quote error. Trend and risk are left out of the score, which rests on fundamentals only.",
+      illiquidNote:
+        "This stock has hardly traded in recent weeks (fewer than half of the last 60 sessions had a trade): its price is mostly carried forward from one session to the next. Trend and volatility are left out of the score, the technical signal is neutralised and confidence stays low. Liquidity still counts in the risk pillar.",
+      thinTradingNote:
+        "This stock is thinly traded (fewer than 80% of the last 60 sessions had a trade): score confidence is capped at medium.",
       noneNote: "Not enough data to compute a score.",
       modeLabel: "Data used",
       confidenceLabel: "Confidence",

@@ -17,7 +17,9 @@ export function seriesFingerprint(points: CloseInput[]): string {
 }
 
 export function analyzePriceHistoryCached(points: CloseInput[], options: AnalyzeOptions = {}): TechnicalAnalysis {
-  const key = `${options.currency ?? "XOF"}#${seriesFingerprint(points ?? [])}`;
+  const g = options.liquidityGuard;
+  const guardKey = g ? g.neutralizeBelow + "-" + g.capConfidenceBelow : "-";
+  const key = (options.currency ?? "XOF") + "#" + guardKey + "#" + seriesFingerprint(points ?? []);
   const hit = cache.get(key);
   if (hit) {
     cache.delete(key);

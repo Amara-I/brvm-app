@@ -72,6 +72,13 @@ export interface LiquiditySnapshot {
   medianGapDays: number | null;
   bars: number;
   volumeKnown: boolean;
+  /**
+   * Part des 60 dernières séances avec au moins un échange (volume > 0), quand le volume est connu sur
+   * 20 séances au moins. null = inconnue (jamais déduite). Marchés étroits (GSE) : voir liquidity-calibration.
+   */
+  tradedShare?: number | null;
+  /** Garde-fou de marché étroit : « neutralized » = signal neutralisé, « capped » = confiance plafonnée. */
+  guard?: "neutralized" | "capped" | null;
 }
 
 export interface ScenarioPlan {
