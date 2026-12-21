@@ -1,6 +1,7 @@
 // Branchement des outils de BourseBot sur les chargeurs existants du site.
 // Imports dynamiques : la route ne charge que ce dont l'outil appelé a besoin.
 import type { LiveMarketCode } from "@/lib/markets/registry";
+import { isSecondaryMarketCode, type SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import type { Viewer } from "@/lib/entitlements/viewer";
 import type { Locale } from "@/lib/i18n/config";
 import type { SiteSearchDocument } from "@/lib/search/types";
@@ -82,19 +83,20 @@ async function brvmUniverse(): Promise<ScreenUniverse> {
   return { exchange: "BRVM", rows, asOf };
 }
 
-async function ngxUniverse(): Promise<ScreenUniverse> {
+/** Univers d'une place secondaire (NGX, GSE) : mêmes chargeurs, paramétrés par la place. */
+async function secondaryUniverse(market: SecondaryMarketCode): Promise<ScreenUniverse> {
   const [{ loadNgxScreener }, { loadNgxOverview }] = await Promise.all([
     import("@/lib/markets/ngx-screener"),
     import("@/lib/markets/ngx-browse"),
   ]);
-  const [screener, overview] = await Promise.all([loadNgxScreener(), loadNgxOverview().catch(() => null)]);
+  const [screener, overview] = await Promise.all([loadNgxScreener({ market }), loadNgxOverview(market).catch(() => null)]);
   const shares = new Map((overview?.shares ?? []).map((s) => [s.ticker, s] as const));
   const rows: ScreenRow[] = screener.rows.map((r) => {
     const share = shares.get(r.ticker);
     return {
       ticker: r.ticker,
       name: r.name,
-      exchange: "NGX",
+      exchange: market,
       sector: r.sectorName || null,
       country: null,
       price: r.close ?? share?.close ?? null,
@@ -118,15 +120,14 @@ async function ngxUniverse(): Promise<ScreenUniverse> {
       source: share?.sourceLabel ?? null,
     };
   });
-  return { exchange: "NGX", rows, asOf: overview?.sessionDate ?? screener.asOf ?? null };
+  return { exchange: market, rows, asOf: overview?.sessionDate ?? screener.asOf ?? null };
 }
 
 /** Un chargeur par place live : ajouter une place au registre impose d'en fournir un. */
 const UNIVERSE_LOADERS: Record<LiveMarketCode, () => Promise<ScreenUniverse>> = {
   BRVM: brvmUniverse,
-  NGX: ngxUniverse,
-  // BourseBot GSE : phase 5.x (features.boursebot fermé) — univers vide.
-  GSE: async () => ({ exchange: "GSE", rows: [], asOf: null }),
+  NGX: () => secondaryUniverse("NGX"),
+  GSE: () => secondaryUniverse("GSE"),
 };
 
 async function screenUniverse(exchange: Exchange): Promise<ScreenUniverse> {
@@ -134,14 +135,14 @@ async function screenUniverse(exchange: Exchange): Promise<ScreenUniverse> {
 }
 
 async function loadValuation(ticker: string, exchange: Exchange): Promise<ValuationSource | null> {
-  if (exchange === "NGX") {
+  if (isSecondaryMarketCode(exchange)) {
     const { loadNgxSheet } = await import("@/lib/markets/ngx-sheet");
-    const data = await loadNgxSheet(ticker);
+    const data = await loadNgxSheet(ticker, exchange);
     if (!data) return null;
     return {
       ticker: data.page.ticker,
       name: data.page.name,
-      exchange: "NGX",
+      exchange,
       price: data.model.header.close,
       sessionDate: data.model.header.sessionDate,
       analysis: data.fundamental,
@@ -190,9 +191,9 @@ async function marketOverview(exchange: LiveMarketCode): Promise<MarketOverviewR
       .findMany({ where: { exchange, isActive: true }, select: { sectorId: true } })
       .catch(() => null),
     (async () => {
-      if (exchange === "NGX") {
+      if (isSecondaryMarketCode(exchange)) {
         const { loadNgxListedCompanies } = await import("@/lib/markets/ngx-listed-companies");
-        return (await loadNgxListedCompanies()).totalCapBn;
+        return (await loadNgxListedCompanies(exchange)).totalCapBn;
       }
       const { getCompaniesFullDataset } = await import("@/lib/api/companies-full-dataset");
       const dataset = await getCompaniesFullDataset();
@@ -235,9 +236,9 @@ async function latestNews(opts: { ticker?: string; exchange?: LiveMarketCode; li
 
 async function dividendEvents(exchange: LiveMarketCode, viewer: Viewer): Promise<DividendEventRow[]> {
   const { presentDividendCalendar, presentNgxDividends } = await import("@/lib/entitlements/present");
-  if (exchange === "NGX") {
+  if (isSecondaryMarketCode(exchange)) {
     const { loadNgxDividends } = await import("@/lib/markets/ngx-dividends");
-    const data = presentNgxDividends(await loadNgxDividends(), viewer);
+    const data = presentNgxDividends(await loadNgxDividends(exchange), viewer);
     return data.rows.map((r) => ({
       ticker: r.ticker,
       name: r.name,
@@ -294,9 +295,9 @@ export async function createDefaultBourseBotDeps(): Promise<BourseBotDeps> {
       const { getCompanySheetPayload } = await import("@/lib/api/company-sheet-dataset");
       return getCompanySheetPayload(ticker);
     },
-    async loadNgxSheet(ticker) {
+    async loadNgxSheet(ticker, market = "NGX") {
       const { loadNgxSheet } = await import("@/lib/markets/ngx-sheet");
-      return loadNgxSheet(ticker);
+      return loadNgxSheet(ticker, market);
     },
     marketOverview,
     latestNews,

@@ -47,6 +47,11 @@ const BRVM_ROWS: ScreenRow[] = [
   screenRow({ ticker: "SIVC", name: "Erium CI", sector: "Industrie", score: 31, signal: "VENDRE", yieldPercent: 0, per: null, marketCapBn: 20, dayChangePercent: -4.5, perf1yPercent: -35 }),
 ];
 
+const GSE_ROWS: ScreenRow[] = [
+  screenRow({ ticker: "GCB", name: "GCB Bank", exchange: "GSE", sector: "Financials", country: null, price: 4.2, score: 74, signal: "ACHAT", yieldPercent: 6.1, per: 9.5, marketCapBn: 1.1, dayChangePercent: 0.8, horizons: null, policies: { CROISSANCE: 66, RENTE: 79, TRADING: 55, CROISSANCE_MAX: 62 }, perf3mPercent: 4 }),
+  screenRow({ ticker: "MTNGH", name: "MTN Ghana", exchange: "GSE", sector: "Telecommunications", country: null, price: 3.1, score: 63, signal: "CONSERVER", yieldPercent: 3.2, per: 14, marketCapBn: 38, dayChangePercent: -0.4, horizons: null, policies: { CROISSANCE: 60, RENTE: 58, TRADING: 48, CROISSANCE_MAX: 59 } }),
+];
+
 const NGX_ROWS: ScreenRow[] = [
   screenRow({ ticker: "DANGCEM", name: "Dangote Cement", exchange: "NGX", sector: "Industrial Goods", country: null, price: 480.5, score: 81, signal: "ACHAT", yieldPercent: 4.2, per: 12.3, marketCapBn: 8100, horizons: null, policies: { CROISSANCE: 77, RENTE: 64, TRADING: 40, CROISSANCE_MAX: 70 }, perf3mPercent: 6 }),
   screenRow({ ticker: "ZENITHBANK", name: "Zenith Bank", exchange: "NGX", sector: "Financial Services", country: null, price: 50, score: 69, signal: "CONSERVER", yieldPercent: 9.5, per: 3.1, marketCapBn: 1500, horizons: null, policies: { CROISSANCE: 60, RENTE: 88, TRADING: 52, CROISSANCE_MAX: 66 } }),
@@ -134,6 +139,16 @@ const ngxSheet: NgxSheetLike = {
   technical: brvmSheet.technicalAnalysis,
 };
 
+const gseSheet: NgxSheetLike = {
+  ...ngxSheet,
+  page: { ticker: "GCB", name: "GCB Bank", sectorName: "Financials", sourceLabel: "GSE officiel" },
+  model: {
+    ...ngxSheet.model,
+    header: { close: 4.2, changePercent: 0.8, sessionDate: "2026-11-27" },
+    price: { metrics: { ...ngxSheet.model.price.metrics, marketCapBn: 1.1 } },
+  },
+};
+
 function deps(overrides: Partial<BourseBotDeps> = {}): BourseBotDeps {
   return {
     searchCatalog: async () => [
@@ -142,7 +157,7 @@ function deps(overrides: Partial<BourseBotDeps> = {}): BourseBotDeps {
     ],
     searchSite: (docs, q) => docs.filter((d) => d.title.toLowerCase().includes(q.toLowerCase())),
     loadBrvmSheet: async (t) => (t === "SNTS" ? brvmSheet : null),
-    loadNgxSheet: async (t) => (t === "DANGCEM" ? ngxSheet : null),
+    loadNgxSheet: async (t, market = "NGX") => (market === "GSE" ? (t === "GCB" ? gseSheet : null) : t === "DANGCEM" ? ngxSheet : null),
     marketOverview: async () => ({
       indices: [{ code: "BRVMC", name: "BRVM Composite", value: 453.341, changePercent: 0.42, date: "2026-11-27", source: "BRVM_OFFICIEL" }],
       companiesCount: 48,
@@ -155,7 +170,12 @@ function deps(overrides: Partial<BourseBotDeps> = {}): BourseBotDeps {
       { ticker: "ORAC", name: "Orange CI", year: 2025, amount: 900, yieldPercent: 5, exDate: "2026-12-10", paymentDate: null, source: "SIKAFINANCE" },
     ],
     lexicon: (q) => (q.toLowerCase().includes("vendre") ? [{ title: "Signal OuestBourse", definition: "Le signal…", href: "/education/plateforme/signal-ouestbourse" }] : []),
-    screenUniverse: async (ex) => (ex === "NGX" ? { exchange: "NGX", rows: NGX_ROWS, asOf: "2026-11-27" } : { exchange: "BRVM", rows: BRVM_ROWS, asOf: "2026-11-27" }),
+    screenUniverse: async (ex) =>
+      ex === "NGX"
+        ? { exchange: "NGX", rows: NGX_ROWS, asOf: "2026-11-27" }
+        : ex === "GSE"
+          ? { exchange: "GSE", rows: GSE_ROWS, asOf: "2026-11-27" }
+          : { exchange: "BRVM", rows: BRVM_ROWS, asOf: "2026-11-27" },
     loadValuation: async (t, ex) => (t === "SNTS" && ex === "BRVM" ? valuationSource : null),
     ...overrides,
   };
@@ -205,6 +225,35 @@ describe("outils BourseBot", () => {
     expect(snap.score).toMatchObject({ value: 81, band: "HIGH" });
     const missing = await run<Record<string, unknown>>(tools, "companySnapshot", { company: "XXXX" });
     expect(missing).toMatchObject({ found: false, value: "N/D" });
+  });
+
+  it("companySnapshot GSE : devise GH₵, lien /marches/gse et capitalisation en GH₵", async () => {
+    const tools = createBourseBotTools({ viewer: FULL_ACCESS_VIEWER, locale: "fr", today, deps: deps() });
+    const snap = await run<Record<string, any>>(tools, "companySnapshot", { company: "GCB" });
+    expect(snap).toMatchObject({ exchange: "GSE", currency: "GH₵", price: 4.2, href: "/marches/gse/actions/GCB" });
+    expect(snap.ratios).toMatchObject({ marketCapBnGhs: 1.1 });
+    expect(snap.ratios).not.toHaveProperty("marketCapBnNgn");
+    const viaExchange = await run<Record<string, any>>(tools, "companySnapshot", { company: "GCB", exchange: "NGX" });
+    expect(viaExchange).toMatchObject({ found: false });
+    const gated = await run<Record<string, any>>(createBourseBotTools({ viewer: ANON_VIEWER, locale: "fr", today, deps: deps() }), "companySnapshot", { company: "GCB" });
+    expect(gated).toMatchObject({ exchange: "GSE", currency: "GH₵", membersOnly: true });
+    expect(JSON.stringify(gated)).not.toMatch(/"score"|"ratios"|"signal"/);
+  });
+
+  it("screenStocks GSE : univers GSE seul, devise GH₵, note du type de portefeuille", async () => {
+    const tools = createBourseBotTools({ viewer: FULL_ACCESS_VIEWER, locale: "fr", today, deps: deps() });
+    const out = await run<Record<string, any>>(tools, "screenStocks", { exchange: "GSE", portfolioType: "RENTE", limit: 5 });
+    expect(out.results.map((r: { ticker: string }) => r.ticker)).toEqual(["GCB", "MTNGH"]);
+    expect(out.results[0]).toMatchObject({ exchange: "GSE", currency: "GH₵", href: "/marches/gse/actions/GCB" });
+    expect(out.asOf).toEqual({ GSE: "2026-11-27" });
+  });
+
+  it("le prompt et les liens couvrent la GSE (GH₵, VWAP, ±10 %)", () => {
+    const text = buildBourseBotInstructions({ locale: "fr", visitor: false, today: "2026-11-29" });
+    expect(text).toContain("GSE");
+    expect(text).toContain("GH₵");
+    expect(text).toMatch(/VWAP/);
+    expect(BOURSEBOT_MODULE_LINKS.map((l) => l.href)).toEqual(expect.arrayContaining(["/marches/gse", "/marches/gse/screener", "/marches/gse/societes", "/marches/gse/dividendes"]));
   });
 
   it("companySnapshot accepte un nom de société (recherche dans le catalogue)", async () => {
@@ -392,7 +441,7 @@ describe("outils d'analyse des données (screener, classements, comparaison, val
     expect(out.results.map((r: { ticker: string }) => r.ticker)).toEqual(["SNTS"]);
     const cheap = await run<Record<string, any>>(member(), "screenStocks", { exchange: "ALL", maxPer: 8, sortBy: "per", limit: 8 });
     expect(cheap.results.map((r: { ticker: string }) => r.ticker)).toEqual(["ZENITHBANK", "SGBC", "SNTS"]);
-    expect(cheap.asOf).toEqual({ BRVM: "2026-11-27", NGX: "2026-11-27" });
+    expect(cheap.asOf).toEqual({ BRVM: "2026-11-27", NGX: "2026-11-27", GSE: "2026-11-27" });
   });
 
   it("screenStocks par type de portefeuille : Rente (rendement, VENDRE exclu), Trading (signaux ACHAT), NGX = note du Screener NGX", async () => {

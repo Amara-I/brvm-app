@@ -380,7 +380,7 @@ export const MARKET_REGISTRY = {
     indices: { headlineCode: "GSE_CI", headlineLabel: "GSE Composite", auxiliaryCodes: ["GSE_MCAP"], marketCapCode: "GSE_MCAP" },
     // Phase 2.1 : mêmes écrans que la NGX (vue d'ensemble, indices, screener,
     // sociétés, dividendes, fiche à 5 onglets, graphes). Phase 5.1 : portefeuille
-    // (GH₵), alertes, export Excel. BourseBot, éducation : phase 5.2.
+    // (GH₵), alertes, export Excel. Phase 5.2 : BourseBot (GH₵), éducation.
     features: {
       ...ALL_FEATURES_OFF,
       overview: true,
@@ -396,6 +396,7 @@ export const MARKET_REGISTRY = {
       portfolio: true,
       watchlist: true,
       alerts: true,
+      boursebot: true,
       news: true,
       documents: true,
       excelExport: true,
