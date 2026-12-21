@@ -6,6 +6,34 @@ import {
   getThemeBySlug,
   termsByTheme,
 } from "./catalog";
+import { isEducationTermTranslated, localizeTheme } from "./localize";
+
+describe("education catalog — Bourse du Ghana", () => {
+  it("expose le thème GSE et ses 6 fiches (VWAP, ±10 %, T+3, GSE-CI/FSI, GH₵)", () => {
+    expect(getThemeBySlug("bourse-du-ghana")?.categorySlug).toBe("bases");
+    const terms = termsByTheme("bourse-du-ghana");
+    expect(terms.map((t) => t.slug)).toEqual([
+      "bourse-du-ghana-gse",
+      "cedi-ghaneen-ghs",
+      "cours-de-cloture-vwap-gse",
+      "limite-de-variation-gse",
+      "reglement-t3-gse",
+      "indices-gse-ci-fsi",
+    ]);
+    expect(getTermBySlug("cours-de-cloture-vwap-gse")?.definition).toMatch(/VWAP/);
+    expect(getTermBySlug("limite-de-variation-gse")?.definition).toMatch(/±10 %/);
+    expect(getTermBySlug("reglement-t3-gse")?.definition).toMatch(/T\+3/);
+    expect(getTermBySlug("indices-gse-ci-fsi")?.definition).toMatch(/GSE-CI/);
+  });
+
+  it("a une traduction anglaise et des liens internes valides", () => {
+    for (const t of termsByTheme("bourse-du-ghana")) {
+      expect(isEducationTermTranslated(t.slug, "en"), t.slug).toBe(true);
+      for (const r of t.relatedSlugs ?? []) expect(getTermBySlug(r), r).toBeDefined();
+    }
+    expect(localizeTheme(getThemeBySlug("bourse-du-ghana")!, "en").title).toBe("Ghana Stock Exchange (GSE)");
+  });
+});
 
 describe("education catalog — taille de position", () => {
   it("expose le thème et les 3 fiches", () => {

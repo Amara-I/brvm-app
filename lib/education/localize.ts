@@ -12,6 +12,7 @@ import {
   type EducationTerm,
   type EducationTheme,
 } from "./catalog";
+import { GSE_TERMS_EN, GSE_THEME_EN } from "./gse-terms";
 import { foldEducationQuery, rankEducationSearch, type EducationSearchHit } from "./search";
 
 type TermCopy = {
@@ -115,9 +116,11 @@ const EN_THEMES: Record<string, Pick<EducationTheme, "title" | "blurb">> = {
     title: "Portfolio & tracking",
     blurb: "Average cost, unrealised gain, YTD, sector allocation and guidance on your positions.",
   },
+  "bourse-du-ghana": GSE_THEME_EN,
 };
 
 const EN_TERMS: Record<string, TermCopy> = {
+  ...GSE_TERMS_EN,
   action: {
     title: "Share",
     definition:
