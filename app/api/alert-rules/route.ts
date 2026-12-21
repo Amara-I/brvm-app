@@ -1,6 +1,6 @@
 // GET/POST /api/alert-rules — règles (variation jour / horizon / signal / indice).
 
-import { liveMarketsWith, marketSupports } from "@/lib/markets/registry";
+import { isAuxiliaryIndexCode, isPrimaryMarket, liveMarketsWith, marketSupports } from "@/lib/markets/registry";
 import { LIVE_FIRST_ORDER, liveTickerWhere, parseOptionalLiveExchange } from "@/lib/markets/company-lookup";
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -80,12 +80,15 @@ export async function POST(request: NextRequest) {
       const code = data.indexCode.toUpperCase();
       const isBrvmCode = (HEADLINE_INDEX_ALERT_CODES as readonly string[]).includes(code) || code.startsWith("BRVM");
       if (!isBrvmCode) {
-        // Indices NGX (NGX_ASI, NGX30, sectoriels…) : seulement s'ils existent en base sous la NGX.
-        const ngxIndex = await prisma.marketIndex.findFirst({
-          where: { code, exchange: "NGX" },
+        // Indices des places secondaires (NGX_ASI, NGX30, GSE_CI, GSE_FSI…) : seulement s'ils existent
+        // en base sous une place qui ouvre les alertes. Les séries auxiliaires (GSE_MCAP = capitalisation)
+        // ne sont pas des indices.
+        const secondary = liveMarketsWith("alerts").filter((place) => !isPrimaryMarket(place));
+        const placeIndex = await prisma.marketIndex.findFirst({
+          where: { code, exchange: { in: secondary } },
           select: { id: true },
         });
-        if (!ngxIndex) return apiError("Indice non suivi", 422);
+        if (!placeIndex || isAuxiliaryIndexCode(code)) return apiError("Indice non suivi", 422);
       }
       const created = await prisma.alertRule.create({
         data: {
@@ -105,7 +108,7 @@ export async function POST(request: NextRequest) {
       select: { id: true, ticker: true, exchange: true },
     });
     if (!company) return apiError(`Ticker inconnu : ${ticker}`, 404);
-    // Alertes : seulement les places qui les ouvrent (registre ; GSE : phase 5.x).
+    // Alertes : seulement les places qui les ouvrent (registre).
     if (!marketSupports(company.exchange, "alerts")) return apiError("Alertes non disponibles sur cette place", 400);
 
     const params =

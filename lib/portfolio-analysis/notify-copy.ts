@@ -22,7 +22,7 @@ const REASON: Record<ReasonCode, string> = {
   below_suggested: "ligne sous la taille suggérée",
   unit_risk_too_wide: "invalidation trop loin pour le budget",
   plan_unavailable: "invalidation ou cours indisponible",
-  fx_missing: "taux NGN/FCFA indisponible",
+  fx_missing: "taux de change vers le FCFA indisponible",
   liquidity_unknown: "volume quotidien non observé",
   aligned: "dans les repères",
 };

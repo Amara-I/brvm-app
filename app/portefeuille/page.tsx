@@ -19,6 +19,8 @@ import {
 import { listPortfolioTrades, summarizeRealizedPnl, ensureOpeningTrades } from "@/lib/api/portfolio-trades";
 import PageHeader from "@/components/ui/PageHeader";
 import { getI18n } from "@/lib/i18n/get-i18n";
+import { isPrimaryMarket, liveMarketsWith } from "@/lib/markets/registry";
+import type { AddHoldingPlace } from "@/components/portfolio/AddHoldingForm";
 
 export const dynamic = "force-dynamic";
 export const fetchCache = "force-no-store";
@@ -106,24 +108,33 @@ export default async function PortefeuillePage() {
 
   let portfolios: Awaited<ReturnType<typeof getUserPortfoliosWithMetrics>>;
   let tickers: string[];
-  let ngxTickers: string[];
+  let places: AddHoldingPlace[];
   try {
-    const [loaded, companies, ngxCompanies] = await Promise.all([
+    // Places secondaires ouvertes au portefeuille (registre : NGX en ₦, GSE en GH₵).
+    const secondaryPlaces = liveMarketsWith("portfolio").filter((code) => !isPrimaryMarket(code));
+    const [loaded, companies, placeCompanies] = await Promise.all([
       getUserPortfoliosWithMetrics(user.id),
       prisma.company.findMany({
         where: { isActive: true, exchange: "BRVM" },
         select: { ticker: true },
         orderBy: { ticker: "asc" },
       }),
-      prisma.company.findMany({
-        where: { isActive: true, exchange: "NGX" },
-        select: { ticker: true },
-        orderBy: { ticker: "asc" },
-      }),
+      Promise.all(
+        secondaryPlaces.map(async (exchange) => ({
+          exchange,
+          tickers: (
+            await prisma.company.findMany({
+              where: { isActive: true, exchange },
+              select: { ticker: true },
+              orderBy: { ticker: "asc" },
+            })
+          ).map((c: { ticker: string }) => c.ticker),
+        })),
+      ),
     ]);
     portfolios = loaded;
     tickers = companies.map((c: { ticker: string }) => c.ticker);
-    ngxTickers = ngxCompanies.map((c: { ticker: string }) => c.ticker);
+    places = placeCompanies;
   } catch (err) {
     console.error("[portefeuille] lecture base impossible — aperçu invité :", err);
     return <GuestDemo />;
@@ -155,7 +166,7 @@ export default async function PortefeuillePage() {
       <PortfolioPageClient
         initialPortfolios={portfolios}
         tickers={tickers}
-        ngxTickers={ngxTickers}
+        places={places}
         tradesByPortfolio={tradesByPortfolio}
       />
     </AppHeader>

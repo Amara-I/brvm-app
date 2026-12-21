@@ -66,9 +66,10 @@ describe("GSE servie par le moteur secondaire (2.1)", () => {
     expect(coerceSecondaryMarket(null)).toBe("NGX");
   });
 
-  it("garde les modules de compte fermés tant qu'ils ne sont pas prêts (phase 5)", () => {
+  it("ouvre portefeuille, alertes et export (5.1) ; BourseBot reste fermé jusqu'à la 5.2", () => {
     const f = MARKET_REGISTRY.GSE.features;
-    expect([f.portfolio, f.alerts, f.boursebot, f.excelExport]).toEqual([false, false, false, false]);
+    expect([f.portfolio, f.alerts, f.excelExport]).toEqual([true, true, true]);
+    expect(f.boursebot).toBe(false);
     expect(f.watchlist).toBe(true);
   });
 

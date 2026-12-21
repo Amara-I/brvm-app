@@ -53,6 +53,7 @@ export const portfolio = {
       risk: "Risk per position",
       proposals: "Proposals to review",
       fx: "1 NGN in FCFA",
+      fxGhs: "1 GH₵ in FCFA",
     },
     capitalSource: {
       portfolio: "Portfolio market value, in FCFA.",
@@ -116,7 +117,7 @@ export const portfolio = {
       below_suggested: "The line is well below the suggested size.",
       unit_risk_too_wide: "The distance to invalidation is too wide to fund even one share.",
       plan_unavailable: "No usable price or invalidation.",
-      fx_missing: "NGN/FCFA rate unavailable: line excluded from the total.",
+      fx_missing: "Exchange rate to FCFA unavailable: line excluded from the total.",
       liquidity_unknown: "No daily volume observed: no liquidity cap applied.",
       aligned: "The line stays within the guide.",
     },
@@ -128,7 +129,7 @@ export const portfolio = {
       loss_vs_concentration: "Low loss tolerance while an indicative cap is exceeded.",
       trading_vs_illiquid: "Trading type while a large share of the portfolio is illiquid.",
       declared_capital_below_portfolio: "Portfolio value is above the declared investable capital.",
-      fx_incomplete: "An NGX line has no NGN/FCFA rate: it is outside the total.",
+      fx_incomplete: "An NGX or GSE line has no exchange rate to FCFA: it is outside the total.",
       risk_off_low_tolerance: "At least one market is cautious, with a low loss tolerance.",
     },
     columns: {
@@ -160,6 +161,8 @@ export const portfolio = {
       "Budget {budget} · risk per share {perShare} · risk quantity {byRisk} · R/R weight {weight} · after constraints {suggested}.",
     fxAttribution:
       "Indicative rate: 1 EUR = {ngn} NGN ({source}, {date}), 1 EUR = 655.957 XOF. Same conversion as the “FCFA price” column; the risk gap uses the unrounded amount.",
+    fxAttributionGhs:
+      "Indicative rate: 1 EUR = {ghs} GHS ({source}, {date}), 1 EUR = 655.957 XOF. Same conversion as for the naira; never an official Ghana Stock Exchange rate.",
     noMoves: "No change suggested for this portfolio.",
   },
   empty: {
@@ -246,6 +249,10 @@ export const portfolio = {
   ngxIndicative: "≈ {amount} (indicative, rate of {date})",
   ngxNoRate: "FCFA conversion unavailable (no exchange rate).",
   ngxNote: "Amounts in naira, kept apart from the FCFA totals. The FCFA conversion is indicative only.",
+  gseHeading: "GSE shares (GH₵)",
+  gseIndicative: "≈ {amount} (indicative, rate of {date})",
+  gseNoRate: "FCFA conversion unavailable (no exchange rate).",
+  gseNote: "Amounts in Ghana cedis (GH₵), kept apart from the FCFA totals and the naira. The FCFA conversion is indicative only.",
   emptyLine: "No position yet.",
   importStatement: "Import an SGI statement",
   fold: {
@@ -321,6 +328,7 @@ export const portfolio = {
     quantity: "Quantity",
     pruPrice: "Purchase price / average cost (FCFA)",
     pruPriceNgn: "Purchase price / average cost (₦)",
+    pruPriceGhs: "Purchase price / average cost (GH₵)",
     horizon: "Buy horizon",
     horizonAria: "Buy horizon",
     adding: "Adding…",

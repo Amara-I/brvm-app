@@ -1,6 +1,8 @@
 "use client";
 
 import type { ListingCurrency } from "@/lib/markets/listing-scope";
+import { MARKET_REGISTRY, liveMarketForCurrency } from "@/lib/markets/registry";
+import { companyHref } from "@/lib/search/routes";
 import { overlayLatestClose } from "@/lib/charts/overlay-latest-close";
 import type { LatestQuote } from "@/lib/quotes/types";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -126,7 +128,7 @@ type Props = {
   discrete?: boolean;
   /** Quels champs masquer (défaut = config historique, PRU/Marché visibles). */
   masks?: DiscreteMaskConfig;
-  /** Devise des lignes affichées (défaut FCFA ; « NGN » pour la section NGX en ₦). */
+  /** Devise des lignes affichées (défaut FCFA ; « NGN » section NGX en ₦, « GHS » section GSE en GH₵). */
   currency?: ListingCurrency;
 };
 
@@ -141,10 +143,12 @@ export default function PortfolioHoldingsTable({
   currency = "XOF",
 }: Props) {
   const { t, format, labels } = useI18n();
-  const isNgn = currency === "NGN";
-  // ₦ : deux décimales (cours NGX type 29,50) ; FCFA : entiers, comme avant.
-  const fmtAmt = (n: number) => (isNgn ? format.decimal(n, 2) : format.integer(n));
-  const fmtFcfa = (n: number) => (isNgn ? format.money(n, "NGN") : format.fcfa(n));
+  // Place de la section (null = FCFA/BRVM) : devise, symbole et fiche viennent du registre.
+  const section = currency === "XOF" ? null : liveMarketForCurrency(currency);
+  const unitSymbol = section ? MARKET_REGISTRY[section].currency.symbol : "FCFA";
+  // ₦ / GH₵ : deux décimales (cours type 29,50) ; FCFA : entiers, comme avant.
+  const fmtAmt = (n: number) => (section ? format.decimal(n, 2) : format.integer(n));
+  const fmtFcfa = (n: number) => (section ? format.money(n, currency) : format.fcfa(n));
   const amtOrMask = (n: number, masked: boolean) => (masked ? DISCRETE_AMOUNT_LABEL : fmtAmt(n));
   const [colSort, setColSort] = useState<ColumnSortState | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
@@ -507,7 +511,7 @@ export default function PortfolioHoldingsTable({
 
       <div className={styles.hintRow}>
         <p className={styles.hintLeft}>
-          {t("portfolio.holdings.amounts")} <strong className={styles.unitNote}>{isNgn ? "₦" : "FCFA"}</strong>
+          {t("portfolio.holdings.amounts")} <strong className={styles.unitNote}>{unitSymbol}</strong>
           {discrete ? t("portfolio.holdings.discrete") : ""}
           {" · "}
           <EducationTermLink slug="pru">{t("portfolio.holdings.definitions")}</EducationTermLink>
@@ -613,7 +617,7 @@ export default function PortfolioHoldingsTable({
               return (
                 <tr key={h.id ?? h.ticker} className={styles.row}>
                   <td className={styles.cellSticky} data-label={t("portfolio.holdings.col.security")}>
-                    <Link href={`/actions/${h.ticker}`} className={styles.tickerLink}>
+                    <Link href={companyHref({ ticker: h.ticker, exchange: section })} className={styles.tickerLink}>
                       <span className={styles.tickerCode}>{h.ticker}</span>
                       {h.name ? <span className={styles.tickerName}>{h.name}</span> : null}
                     </Link>

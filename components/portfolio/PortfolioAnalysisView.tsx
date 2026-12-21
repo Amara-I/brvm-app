@@ -39,6 +39,7 @@ export default function PortfolioAnalysisView({
   const { t, format } = getI18n();
   const missing = t("common.nd");
   const fx = analyses.find((analysis) => analysis.fx.ngnPerEur != null)?.fx ?? analyses[0]?.fx;
+  const ghsFx = analyses.find((analysis) => analysis.fx.ghsPerEur != null)?.fx;
 
   return (
     <div className={styles.stack}>
@@ -68,6 +69,15 @@ export default function PortfolioAnalysisView({
           {t("portfolio.analysis.kpis.fx")} : {missing}
         </p>
       )}
+      {ghsFx?.ghsPerEur != null ? (
+        <p className={styles.note}>
+          {t("portfolio.analysis.fxAttributionGhs", {
+            ghs: format.decimal(ghsFx.ghsPerEur, 2),
+            source: ghsFx.source ?? missing,
+            date: ghsFx.asOf ?? missing,
+          })}
+        </p>
+      ) : null}
 
       {analyses.length === 0 ? (
         <section className="ob-card ob-card-pad">
@@ -119,6 +129,12 @@ function PortfolioBlock({
           <span>{t("portfolio.analysis.kpis.fx")}</span>
           <strong>{analysis.fx.xofPerNgn == null ? missing : format.decimal(analysis.fx.xofPerNgn, 4)}</strong>
         </div>
+        {analysis.fx.xofPerGhs != null ? (
+          <div className={styles.kpi}>
+            <span>{t("portfolio.analysis.kpis.fxGhs")}</span>
+            <strong>{format.decimal(analysis.fx.xofPerGhs, 4)}</strong>
+          </div>
+        ) : null}
       </div>
 
       {analysis.unconvertedTickers.length > 0 ? (
@@ -128,6 +144,7 @@ function PortfolioBlock({
       <div className={styles.grid2}>
         <MarketCard market="BRVM" assessment={analysis.markets.BRVM} t={t} format={format} missing={missing} />
         <MarketCard market="NGX" assessment={analysis.markets.NGX} t={t} format={format} missing={missing} />
+        <MarketCard market="GSE" assessment={analysis.markets.GSE} t={t} format={format} missing={missing} />
       </div>
 
       <section className="ob-card ob-card-pad">

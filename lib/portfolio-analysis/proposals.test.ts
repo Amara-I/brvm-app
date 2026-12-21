@@ -176,6 +176,47 @@ describe("analyzePortfolio", () => {
     expect(analysis.macros.find((reading) => reading.id === "uemoa_inflation")?.value).toBeNull();
   });
 
+  it("convertit une ligne GSE en FCFA avec le taux EUR→GHS, sans mélanger avec le taux du naira", () => {
+    const ghsPerEur = 12.5;
+    const analysis = run({
+      market: { ...market(1600), ghsPerEur },
+      holdings: [
+        line({ ticker: "SNTS", quantity: 10, price: 10_000 }),
+        line({ ticker: "GCB", name: "GCB Bank", market: "GSE", currency: "GHS", quantity: 1000, price: 5, country: "Ghana" }),
+        line({ ticker: "GTCO", name: "GTCO", market: "NGX", currency: "NGN", quantity: 1000, price: 80, country: "Nigeria" }),
+      ],
+    });
+    const gcb = analysis.holdings.find((holding) => holding.ticker === "GCB");
+    const exact = (5 * XOF_PER_EUR) / ghsPerEur;
+    expect(gcb?.priceFcfa).toBeCloseTo(exact);
+    expect(gcb?.displayPriceFcfa).toBe(indicativeFcfa(5, ghsPerEur));
+    // Le naira garde son propre taux (1600), jamais celui du cédi.
+    const gtco = analysis.holdings.find((holding) => holding.ticker === "GTCO");
+    expect(gtco?.priceFcfa).toBeCloseTo((80 * XOF_PER_EUR) / 1600);
+    expect(analysis.fx.ghsPerEur).toBe(ghsPerEur);
+    expect(analysis.fx.xofPerGhs).toBeCloseTo(XOF_PER_EUR / ghsPerEur);
+    expect(analysis.unconvertedTickers).toEqual([]);
+    expect(analysis.markets.GSE.regime).toBeDefined();
+  });
+
+  it("laisse le cédi hors du total quand son taux manque (ligne GSE à surveiller, fx_incomplete)", () => {
+    const analysis = run({
+      market: market(1600), // taux du naira seulement
+      holdings: [
+        line({ ticker: "SNTS", quantity: 10, price: 10_000 }),
+        line({ ticker: "GCB", name: "GCB Bank", market: "GSE", currency: "GHS", quantity: 1000, price: 5, country: "Ghana" }),
+      ],
+    });
+    const gcb = analysis.holdings.find((holding) => holding.ticker === "GCB");
+    expect(gcb?.priceFcfa).toBeNull();
+    expect(gcb?.displayPriceFcfa).toBeNull();
+    expect(gcb?.proposal.action).toBe("SURVEILLER");
+    expect(gcb?.proposal.reasons).toContain("fx_missing");
+    expect(analysis.unconvertedTickers).toEqual(["GCB"]);
+    expect(analysis.coherence).toContain("fx_incomplete");
+    expect(analysis.capitalFcfa).toBe(100_000);
+  });
+
   it("laisse le naira hors du total quand le taux manque, et l'affiche N/D", () => {
     const analysis = run({
       market: market(null),

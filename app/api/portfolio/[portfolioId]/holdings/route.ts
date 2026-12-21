@@ -45,10 +45,10 @@ export async function POST(request: NextRequest, { params }: { params: { portfol
   if (!parsed.success) return apiValidationError(parsed.error);
   const { ticker, quantity, avgBuyPrice, buyDate, buyHorizon, notes } = parsed.data;
 
-  // Clé (place, ticker) : place optionnelle du client, sinon BRVM puis NGX.
+  // Clé (place, ticker) : place optionnelle du client, sinon BRVM puis NGX puis GSE (ordre du registre).
   const requestedExchange = parseOptionalLiveExchange((body as { exchange?: unknown } | null)?.exchange);
   if (requestedExchange === "invalid") return apiError("Place inconnue", 400);
-  // Portefeuille : seulement les places qui l'ouvrent (registre ; GSE : phase 5.x).
+  // Portefeuille : seulement les places qui l'ouvrent (registre).
   if (requestedExchange && !marketSupports(requestedExchange, "portfolio")) {
     return apiError("Portefeuille non disponible sur cette place", 400);
   }

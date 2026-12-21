@@ -22,7 +22,9 @@ import { onLiveExchanges } from "@/lib/markets/listing-scope";
 import { NextRequest, NextResponse } from "next/server";
 import { getViewer } from "@/lib/entitlements";
 import { getMarketSparkSeriesByTicker } from "@/lib/api/market-spark-series";
-import { appendNgxExport } from "@/lib/calc/append-market-export";
+import { appendMarketExport } from "@/lib/calc/append-market-export";
+import { isPrimaryMarket, liveMarketsWith, PRIMARY_MARKET_CODE } from "@/lib/markets/registry";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { prisma } from "@/lib/prisma";
 import { loadYearEndCanonicalPrices } from "@/lib/db/latest-canonical";
 import { apiError } from "@/lib/api/response";
@@ -119,9 +121,11 @@ export async function GET(request: NextRequest) {
 
   const ratioByCompany = new Map(ratioRows.map((r) => [r.companyId, r]));
 
+  // Une ligne par société, rattachée à sa place : le ticker seul n'est pas unique (ETI, TOTAL).
+  const placeOf = new Map<ExportCompanyRow, (typeof companies)[number]>();
   const rows: ExportCompanyRow[] = companies.map((co) => {
     const ratio = ratioByCompany.get(co.id);
-    return {
+    const row: ExportCompanyRow = {
       ticker: co.ticker,
       name: co.name,
       country: co.country.name,
@@ -131,27 +135,39 @@ export async function GET(request: NextRequest) {
       prices: pricesByCompany.get(co.id) ?? {},
       dividends: dividendsByCompany.get(co.id) ?? {},
     };
+    placeOf.set(row, co);
+    return row;
   });
 
-  const exchangeByTicker = new Map(companies.map((co) => [co.ticker, co.exchange]));
   const latestPrice = new Map<string, typeof priceRows[number]>();
   for (const price of priceRows) {
     const old = latestPrice.get(price.companyId);
     if (!old || price.date > old.date) latestPrice.set(price.companyId, price);
   }
-  const idByTicker = new Map(companies.map((co) => [co.ticker, co.id]));
   const sparkSeries = await getMarketSparkSeriesByTicker().catch(() => ({}));
-  const buffer = appendNgxExport(
-    buildBrvmWorkbook(
-      rows.filter((r) => exchangeByTicker.get(r.ticker) === "BRVM"),
-      years,
-      sparkSeries
-    ),
-    rows.filter((r) => exchangeByTicker.get(r.ticker) === "NGX").map((r) => {
-      const price = latestPrice.get(idByTicker.get(r.ticker)!);
-      return { ...r, source: price?.source ?? null, priceAsOf: price?.date.toISOString().slice(0, 10) ?? null,
-        ingestedAt: price?.ingestedAt.toISOString() ?? null };
-    }), years);
+  let buffer = buildBrvmWorkbook(
+    rows.filter((r) => placeOf.get(r)?.exchange === PRIMARY_MARKET_CODE),
+    years,
+    sparkSeries
+  );
+  // Une feuille « Données {place} » par place secondaire qui ouvre l'export (NGX en NGN, GSE en GHS).
+  const exportedPlaces = liveMarketsWith("excelExport").filter(
+    (code): code is SecondaryMarketCode => !isPrimaryMarket(code)
+  );
+  for (const market of exportedPlaces) {
+    buffer = appendMarketExport(
+      buffer,
+      market,
+      rows
+        .filter((r) => placeOf.get(r)?.exchange === market)
+        .map((r) => {
+          const price = latestPrice.get(placeOf.get(r)!.id);
+          return { ...r, source: price?.source ?? null, priceAsOf: price?.date.toISOString().slice(0, 10) ?? null,
+            ingestedAt: price?.ingestedAt.toISOString() ?? null };
+        }),
+      years
+    );
+  }
   const lastUpdate = new Date().toLocaleDateString("fr-FR"); // format JJ/MM/AAAA, comme `lastUpdate` dans le JSX
   const fileName = buildExportFileName(lastUpdate);
 

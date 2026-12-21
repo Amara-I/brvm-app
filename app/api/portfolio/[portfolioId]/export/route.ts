@@ -26,7 +26,7 @@ export async function GET(
     where: { id: params.portfolioId },
     include: {
       holdings: {
-        include: { company: { select: { ticker: true, name: true } } },
+        include: { company: { select: { ticker: true, name: true, exchange: true } } },
         orderBy: { createdAt: "asc" },
       },
     },
@@ -46,6 +46,7 @@ export async function GET(
       buyDate: buy,
       buyHorizon: (h.buyHorizon ?? "MOYEN") as BuyHorizonCode,
       notes: h.notes,
+      exchange: h.company.exchange,
     };
   });
 

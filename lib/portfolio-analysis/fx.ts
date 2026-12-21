@@ -13,13 +13,21 @@ export function ngnToFcfaDisplay(ngn: number, ngnPerEur: number): number | null 
   return indicativeFcfa(ngn, ngnPerEur);
 }
 
+/** Alias lisible : la formule est la même pour toute devise cotée contre l'euro (NGN, GHS). */
+export const eurCrossToFcfaExact = ngnToFcfaExact;
+export const eurCrossToFcfaDisplay = ngnToFcfaDisplay;
+
+/**
+ * Montant en devise de place → FCFA (exact). `perEur` = unités de CETTE devise pour 1 EUR
+ * (NGN par EUR pour un titre NGX, GHS par EUR pour un titre GSE) ; ignoré pour le FCFA.
+ */
 export function amountToFcfa(
   amount: number,
   currency: ListingCurrency,
-  ngnPerEur: number | null
+  perEur: number | null
 ): number | null {
   if (!Number.isFinite(amount)) return null;
   if (currency === "XOF") return amount;
-  if (ngnPerEur == null) return null;
-  return ngnToFcfaExact(amount, ngnPerEur);
+  if (perEur == null) return null;
+  return eurCrossToFcfaExact(amount, perEur);
 }

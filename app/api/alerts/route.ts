@@ -93,7 +93,7 @@ export async function POST(request: NextRequest) {
     select: { id: true, ticker: true, exchange: true },
   });
   if (!company) return apiError(`Ticker inconnu : ${ticker}`, 404);
-  // Alertes : seulement les places qui les ouvrent (registre ; GSE : phase 5.x).
+  // Alertes : seulement les places qui les ouvrent (registre).
   if (!marketSupports(company.exchange, "alerts")) return apiError("Alertes non disponibles sur cette place", 400);
 
   const created = await prisma.priceAlert.create({
