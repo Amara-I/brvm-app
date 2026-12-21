@@ -159,13 +159,13 @@ export function portfolioFit(row: ScreenRow, type: PortfolioTypeId): number | nu
 
 export const PORTFOLIO_METHOD_FR: Record<PortfolioTypeId, string> = {
   CROISSANCE:
-    "Croissance : NGX = note Croissance du Screener NGX ; BRVM = score horizon long. Signaux ALLÉGER / VENDRE exclus.",
+    "Croissance : NGX / GSE = note Croissance du Screener NGX ; BRVM = score horizon long. Signaux ALLÉGER / VENDRE exclus.",
   RENTE:
-    "Rente : NGX = note Rente du Screener NGX ; BRVM = rendement du dividende (≥ 3 %). Signal VENDRE exclu. Ne pas juger sur le seul rendement : vérifier la régularité des dividendes sur la fiche.",
+    "Rente : NGX / GSE = note Rente du Screener NGX ; BRVM = rendement du dividende (≥ 3 %). Signal VENDRE exclu. Ne pas juger sur le seul rendement : vérifier la régularité des dividendes sur la fiche.",
   TRADING:
-    "Trading : signaux ACHAT / ACHAT FORT uniquement ; NGX = note Trading du Screener NGX ; BRVM = score horizon court. Vérifier la liquidité.",
+    "Trading : signaux ACHAT / ACHAT FORT uniquement ; NGX / GSE = note Trading du Screener NGX ; BRVM = score horizon court. Vérifier la liquidité.",
   CROISSANCE_MAX:
-    "Croissance Max : NGX = note Croissance Max du Screener NGX ; BRVM = score global. Chaque ligne doit recevoir un rôle (croissance, rente ou trading).",
+    "Croissance Max : NGX / GSE = note Croissance Max du Screener NGX ; BRVM = score global. Chaque ligne doit recevoir un rôle (croissance, rente ou trading).",
 };
 
 function sortValue(row: ScreenRow, key: SortKey, type?: PortfolioTypeId): number | null {

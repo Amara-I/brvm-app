@@ -3,6 +3,7 @@
 // Orientation : guides BRVM + enrichissements produit.
 
 import { TERM_ENRICHMENTS } from "./term-enrichments";
+import { GSE_TERMS, GSE_THEME } from "./gse-terms";
 import {
   PORTFOLIO_TYPE_ARTICLE_BLOCKS,
   type EducationContentBlock,
@@ -199,9 +200,11 @@ export const EDUCATION_THEMES: EducationTheme[] = [
     blurb: "PRU, plus-value latente, YTD, allocation sectorielle et conseils sur vos positions.",
     categorySlug: "application",
   },
+  GSE_THEME,
 ];
 
 export const EDUCATION_TERMS: EducationTerm[] = [
+  ...GSE_TERMS,
   {
     "slug": "action",
     "title": "Action",
