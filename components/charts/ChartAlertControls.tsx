@@ -6,6 +6,7 @@ import { useI18n } from "@/components/i18n/I18nProvider";
 import { localizeApiMessage } from "./chart-locale";
 import { chartMarketConfig, ngxSymbolHref, type ChartMarket } from "@/lib/charts/chart-market";
 import { isPrimaryMarket } from "@/lib/markets/registry";
+import { liveMarketCurrencyKeySuffix } from "@/lib/markets/secondary-market";
 import styles from "./ChartWorkbench.module.css";
 
 type AlertDirection = "ABOVE" | "BELOW";
@@ -41,6 +42,8 @@ export default function ChartAlertControls({
   const marketCfg = chartMarketConfig(market);
   /** Place secondaire (NGX, GSE…) : cours à décimales, fiche sous `/marches/{slug}`. */
   const isNgx = !isPrimaryMarket(market);
+  // Textes par devise de la place : « Ngn » (₦), « Ghs » (GH₵) ; null pour la BRVM.
+  const ccy = liveMarketCurrencyKeySuffix(market);
   const money = (value: number) => format.money(value, marketCfg.currency);
   const [open, setOpen] = useState(false);
   const [alerts, setAlerts] = useState<PriceAlertDto[]>([]);
@@ -221,8 +224,8 @@ export default function ChartAlertControls({
         <div className={styles.analysisPanel} role="dialog" aria-label={t("charts.alerts.dialog")}>
           <p className={styles.analysisHint}>
             {lastClose != null
-              ? t("charts.alerts.hintWithPrice", { ticker, price: money(lastClose) })
-              : t("charts.alerts.hint", { ticker })}
+              ? t(isNgx ? "charts.alerts.hintWithPriceSecondary" : "charts.alerts.hintWithPrice", { ticker, price: money(lastClose) })
+              : t(isNgx ? "charts.alerts.hintSecondary" : "charts.alerts.hint", { ticker })}
           </p>
           <label className={styles.analysisLabel}>
             {t("charts.alerts.type")}
@@ -231,7 +234,7 @@ export default function ChartAlertControls({
               value={kind}
               onChange={(e) => setKind(e.target.value as typeof kind)}
             >
-              <option value="PRICE">{isNgx ? t("charts.alerts.kindPriceNgn") : t("charts.alerts.kindPrice")}</option>
+              <option value="PRICE">{ccy ? t(`charts.alerts.kindPrice${ccy}` as Parameters<typeof t>[0]) : t("charts.alerts.kindPrice")}</option>
               <option value="DAILY">{t("charts.alerts.kindDaily")}</option>
               <option value="HORIZON">{t("charts.alerts.kindHorizon")}</option>
               <option value="SIGNAL">{t("charts.alerts.kindSignal")}</option>
@@ -251,7 +254,7 @@ export default function ChartAlertControls({
                 </select>
               </label>
               <label className={styles.analysisLabel}>
-                {isNgx ? t("charts.alerts.thresholdNgn") : t("charts.alerts.thresholdFcfa")}
+                {ccy ? t(`charts.alerts.threshold${ccy}` as Parameters<typeof t>[0]) : t("charts.alerts.thresholdFcfa")}
                 <input
                   className={styles.analysisInput}
                   type="number"

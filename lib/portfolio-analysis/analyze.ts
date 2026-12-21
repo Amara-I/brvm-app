@@ -3,7 +3,7 @@ import type { LiveMarketCode } from "@/lib/markets/registry";
 import { resolveTechnicalPlan, type PriceBar, type TechnicalSetup } from "@/lib/analysis/technical-plan";
 import { XOF_PER_EUR } from "@/lib/markets/fx";
 import { isInvestorProfileComplete, riskPercentForProfile, type InvestorCriteria } from "./criteria";
-import { amountToFcfa, ngnToFcfaDisplay } from "./fx";
+import { amountToFcfa, eurCrossToFcfaDisplay } from "./fx";
 import { assessLiquidity, type LiquidityAssessment } from "./liquidity";
 import { concentrationLimits, weightBuckets, type ConcentrationLimits, type WeightBucket } from "./limits";
 import {
@@ -65,12 +65,14 @@ export interface AnalysisHoldingInput {
 }
 
 export interface MarketContext {
-  /** GSE : facultatif tant que le portefeuille GSE n'est pas ouvert (phase 5.x). */
+  /** GSE : facultatif (absent = aucune série GSE chargée). */
   series: { BRVM: IndexSeries[]; NGX: IndexSeries[]; GSE?: IndexSeries[] };
   breadth: { BRVM: Array<number | null>; NGX: Array<number | null>; GSE?: Array<number | null> };
   /** Taux, inflation, change. Les cases sans série restent à value: null. */
   macros: MacroReading[];
   ngnPerEur: number | null;
+  /** GH₵ pour 1 EUR (conversion indicative FCFA des titres GSE). Absent = non chargé. */
+  ghsPerEur?: number | null;
   fxAsOf: string | null;
   fxSource: string | null;
 }
@@ -131,11 +133,14 @@ export interface PortfolioAnalysis {
   riskSource: "explicit" | "derived";
   limits: ConcentrationLimits;
   buckets: WeightBucket[];
-  markets: { BRVM: MarketAssessment; NGX: MarketAssessment };
+  markets: { BRVM: MarketAssessment; NGX: MarketAssessment; GSE: MarketAssessment };
   macros: MacroReading[];
   fx: {
     ngnPerEur: number | null;
     xofPerNgn: number | null;
+    /** GH₵ pour 1 EUR et 1 GH₵ en FCFA (indicatifs, même source que le naira). */
+    ghsPerEur?: number | null;
+    xofPerGhs?: number | null;
     asOf: string | null;
     source: string | null;
   };
@@ -189,6 +194,11 @@ export function analyzePortfolio(input: AnalysisInput): PortfolioAnalysis {
   const limits = concentrationLimits(input.profile);
   const ngnPerEur = input.market.ngnPerEur;
   const xofPerNgn = ngnPerEur != null && ngnPerEur > 0 ? XOF_PER_EUR / ngnPerEur : null;
+  const ghsPerEur = input.market.ghsPerEur ?? null;
+  const xofPerGhs = ghsPerEur != null && ghsPerEur > 0 ? XOF_PER_EUR / ghsPerEur : null;
+  /** Unités de la devise pour 1 EUR (null pour le FCFA, arrimé, ou si le taux manque). */
+  const perEurOf = (currency: ListingCurrency): number | null =>
+    currency === "NGN" ? ngnPerEur : currency === "GHS" ? ghsPerEur : null;
 
   const macros = (input.market.macros.length > 0 ? input.market.macros : emptyMacroReadings()).map((reading) => ({
     ...reading,
@@ -201,7 +211,7 @@ export function analyzePortfolio(input: AnalysisInput): PortfolioAnalysis {
   }
 
   const setups = new Map(input.setups.map((setup) => [setup.ticker.toUpperCase(), setup]));
-  const toFcfa = (currency: ListingCurrency) => (amount: number) => amountToFcfa(amount, currency, ngnPerEur);
+  const toFcfa = (currency: ListingCurrency) => (amount: number) => amountToFcfa(amount, currency, perEurOf(currency));
 
   const drafts: Draft[] = input.holdings.map((holding) => {
     const convert = toFcfa(holding.currency);
@@ -209,10 +219,10 @@ export function analyzePortfolio(input: AnalysisInput): PortfolioAnalysis {
     const displayPriceFcfa =
       holding.price == null
         ? null
-        : holding.currency === "NGN"
-          ? ngnPerEur == null
+        : holding.currency !== "XOF"
+          ? perEurOf(holding.currency) == null
             ? null
-            : ngnToFcfaDisplay(holding.price, ngnPerEur)
+            : eurCrossToFcfaDisplay(holding.price, perEurOf(holding.currency) as number)
           : holding.price;
     const plan =
       holding.price == null
@@ -315,7 +325,7 @@ export function analyzePortfolio(input: AnalysisInput): PortfolioAnalysis {
       policyRate: macroValue(macros, "cbn_policy_rate"),
       inflation: macroValue(macros, "nigeria_inflation"),
     }),
-    // Portefeuille GSE : phase 5.x (pas encore de taux directeur ni d'inflation suivis).
+    // GSE : pas de taux directeur ni d'inflation suivis (cases macro vides, comme un indicateur manquant).
     GSE: assessMarket({
       market: "GSE",
       series: input.market.series.GSE ?? [],
@@ -375,7 +385,7 @@ export function analyzePortfolio(input: AnalysisInput): PortfolioAnalysis {
     .sort((a, b) => ACTION_RANK[a.action] - ACTION_RANK[b.action] || a.ticker.localeCompare(b.ticker));
 
   const unconvertedTickers = drafts
-    .filter((draft) => draft.input.market === "NGX" && draft.input.price != null && draft.priceFcfa == null)
+    .filter((draft) => draft.input.currency !== "XOF" && draft.input.price != null && draft.priceFcfa == null)
     .map((draft) => draft.input.ticker);
 
   const illiquidValue = drafts
@@ -409,7 +419,7 @@ export function analyzePortfolio(input: AnalysisInput): PortfolioAnalysis {
   if (unconvertedTickers.length > 0) coherence.push("fx_incomplete");
   if (
     input.profile.lossTolerance === "FAIBLE" &&
-    (markets.BRVM.regime === "RISK_OFF" || markets.NGX.regime === "RISK_OFF")
+    (markets.BRVM.regime === "RISK_OFF" || markets.NGX.regime === "RISK_OFF" || markets.GSE.regime === "RISK_OFF")
   ) {
     coherence.push("risk_off_low_tolerance");
   }
@@ -430,6 +440,8 @@ export function analyzePortfolio(input: AnalysisInput): PortfolioAnalysis {
     fx: {
       ngnPerEur,
       xofPerNgn,
+      ghsPerEur,
+      xofPerGhs,
       asOf: input.market.fxAsOf,
       source: input.market.fxSource,
     },
@@ -497,7 +509,7 @@ function decide(
   if (price != null && draft.stopNative != null && price <= draft.stopNative) {
     return { ...base, action: "SORTIR", suggestedShares: 0, reasons: ["stop_breached"] };
   }
-  if (draft.input.market === "NGX" && draft.input.price != null && draft.priceFcfa == null) {
+  if (draft.input.currency !== "XOF" && draft.input.price != null && draft.priceFcfa == null) {
     return { ...base, action: "SURVEILLER", suggestedShares: null, reasons: ["fx_missing"] };
   }
 

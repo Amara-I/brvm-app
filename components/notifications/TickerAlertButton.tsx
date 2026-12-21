@@ -7,6 +7,7 @@ import type { TFunc } from "@/lib/i18n/create-i18n";
 import { localizeSharedApiMessage } from "@/lib/i18n/localize-api";
 import { chartMarketConfig, ngxSymbolHref, type ChartMarket } from "@/lib/charts/chart-market";
 import { isPrimaryMarket } from "@/lib/markets/registry";
+import { liveMarketCurrencyKeySuffix } from "@/lib/markets/secondary-market";
 import { BRVM_DAILY_COLLAR_PCT } from "@/lib/notifications/types";
 import styles from "./TickerAlertButton.module.css";
 
@@ -44,6 +45,8 @@ export default function TickerAlertButton({
   const { t, format, labels } = useI18n();
   /** Place secondaire (NGX, GSE…) : cours à décimales, fiche sous `/marches/{slug}`. */
   const isNgx = !isPrimaryMarket(market);
+  // Textes de seuil par devise de la place : « Ngn » (₦), « Ghs » (GH₵) ; null pour la BRVM.
+  const ccy = liveMarketCurrencyKeySuffix(market);
   const marketCfg = chartMarketConfig(market);
   const toTarget = (value: number) =>
     isNgx ? value.toFixed(marketCfg.priceDecimals) : String(Math.round(value));
@@ -174,12 +177,12 @@ export default function TickerAlertButton({
             <h2 className={styles.title}>{t("notifications.alert.title", { ticker })}</h2>
             <p className={styles.hint}>
               {lastClose != null ? `${t("notifications.alert.currentPrice", { price: format.money(lastClose, marketCfg.currency) })} ` : ""}
-              {isNgx ? t("notifications.alert.ngxNote") : t("notifications.alert.collar", { collar: BRVM_DAILY_COLLAR_PCT })}
+              {ccy ? t(`notifications.alert.note${ccy}` as Parameters<typeof t>[0]) : t("notifications.alert.collar", { collar: BRVM_DAILY_COLLAR_PCT })}
             </p>
             <label className={styles.label}>
               {t("notifications.alert.type")}
               <select className={styles.input} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-                <option value="PRICE">{isNgx ? t("notifications.alert.kindPriceNgn") : t("notifications.alert.kindPrice")}</option>
+                <option value="PRICE">{ccy ? t(`notifications.alert.kindPrice${ccy}` as Parameters<typeof t>[0]) : t("notifications.alert.kindPrice")}</option>
                 <option value="DAILY">{t("notifications.alert.kindDaily")}</option>
                 <option value="HORIZON">{t("notifications.alert.kindHorizon")}</option>
                 <option value="SIGNAL">{t("notifications.alert.kindSignal", { buy, strong })}</option>
@@ -195,7 +198,7 @@ export default function TickerAlertButton({
                   </select>
                 </label>
                 <label className={styles.label}>
-                  {isNgx ? t("notifications.alert.thresholdNgn") : t("notifications.alert.thresholdFcfa")}
+                  {ccy ? t(`notifications.alert.threshold${ccy}` as Parameters<typeof t>[0]) : t("notifications.alert.thresholdFcfa")}
                   <input className={styles.input} type="number" min={isNgx ? 0.01 : 1} step="any" value={target} onChange={(e) => setTarget(e.target.value)} />
                 </label>
               </>

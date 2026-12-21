@@ -62,3 +62,30 @@ describe("portfolio-excel", () => {
     );
   });
 });
+
+describe("portfolio-excel — colonne Place (BRVM, NGX, GSE)", () => {
+  const row = (ticker: string, exchange: string | null, price: number) => ({
+    ticker, name: ticker, quantity: 100, avgBuyPrice: price, buyDate: "2026-12-01",
+    buyHorizon: "MOYEN" as const, notes: null, exchange,
+  });
+
+  it("aller-retour : ETI NGX et ETI GSE restent deux lignes, avec leur place", () => {
+    const parsed = parsePortfolioExcelBuffer(
+      buildPortfolioWorkbook("Mixte", [row("SNTS", "BRVM", 25000), row("ETI", "NGX", 20.5), row("ETI", "GSE", 0.55)]),
+    );
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.rows.map((r) => [r.ticker, r.exchange, r.avgBuyPrice])).toEqual([
+      ["SNTS", "BRVM", 25000],
+      ["ETI", "NGX", 20.5],
+      ["ETI", "GSE", 0.55],
+    ]);
+  });
+
+  it("même ticker et même place deux fois : doublon ignoré ; sans place : comportement historique", () => {
+    const dup = parsePortfolioExcelBuffer(buildPortfolioWorkbook("D", [row("ETI", "GSE", 0.5), row("ETI", "GSE", 0.6)]));
+    expect(dup.rows).toHaveLength(1);
+    expect(dup.errors.join(" ")).toContain("en double");
+    const legacy = parsePortfolioExcelBuffer(buildPortfolioWorkbook("L", [row("SNTS", null, 25000)]));
+    expect(legacy.rows[0]?.exchange).toBeNull();
+  });
+});

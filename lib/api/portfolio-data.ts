@@ -27,8 +27,8 @@ import { actionsByTicker } from "@/lib/corporate-actions/load";
 import { displayPosition, type PositionTrade } from "@/lib/corporate-actions/positions";
 import type { AdjustmentAction } from "@/lib/corporate-actions/types";
 import { portfolioCurrencyOf, splitByCurrency } from "@/lib/portfolio/currency";
-import { latestEurNgnRate } from "@/lib/markets/fx";
-import { ngnToFcfaExact } from "@/lib/portfolio-analysis/fx";
+import { latestEurCrossRate, latestEurNgnRate } from "@/lib/markets/fx";
+import { eurCrossToFcfaExact } from "@/lib/portfolio-analysis/fx";
 
 export type EnrichedHoldingMetrics = HoldingMetrics & {
   buyDate: string | null;
@@ -41,11 +41,14 @@ export type EnrichedHoldingMetrics = HoldingMetrics & {
   stopPrice: number | null;
 };
 
-/** Section « actions NGX » d'un portefeuille : totaux en ₦, jamais additionnés aux FCFA. */
-export type PortfolioNgxSection = {
-  currency: "NGN";
+/**
+ * Section « actions d'une place secondaire » d'un portefeuille : totaux dans la devise de la
+ * place (₦, GH₵), jamais additionnés aux FCFA ni entre eux.
+ */
+export type PortfolioCurrencySection<C extends "NGN" | "GHS" = "NGN" | "GHS"> = {
+  currency: C;
   metrics: Omit<ReturnType<typeof computePortfolioMetrics>, "holdings"> & { holdings: EnrichedHoldingMetrics[] };
-  /** Conversion INDICATIVE (taux EUR→NGN open.er-api.com, XOF arrimé à l'euro). */
+  /** Conversion INDICATIVE (taux EUR→devise open.er-api.com, XOF arrimé à l'euro). */
   indicativeFcfa: {
     marketValue: number | null;
     costBasis: number | null;
@@ -53,6 +56,11 @@ export type PortfolioNgxSection = {
     rateSource: string | null;
   };
 };
+
+/** Section « actions NGX » (₦). */
+export type PortfolioNgxSection = PortfolioCurrencySection<"NGN">;
+/** Section « actions GSE » (GH₵). */
+export type PortfolioGseSection = PortfolioCurrencySection<"GHS">;
 
 export async function getUserPortfoliosWithMetrics(userId: string) {
   const portfolios = await prisma.portfolio.findMany({
@@ -119,7 +127,11 @@ export async function getUserPortfoliosWithMetrics(userId: string) {
   }
 
   const hasNgx = portfolios.some((p) => p.holdings.some((h) => portfolioCurrencyOf(h.company) === "NGN"));
-  const ngnPerEur = hasNgx ? await latestEurNgnRate(prisma).catch(() => null) : null;
+  const hasGse = portfolios.some((p) => p.holdings.some((h) => portfolioCurrencyOf(h.company) === "GHS"));
+  const [ngnPerEur, ghsPerEur] = await Promise.all([
+    hasNgx ? latestEurNgnRate(prisma).catch(() => null) : null,
+    hasGse ? latestEurCrossRate(prisma, "GHS").catch(() => null) : null,
+  ]);
 
   const adjustedClose = (ticker: string, date: Date, close: unknown): number => {
     const raw = Number(close);
@@ -177,9 +189,10 @@ export async function getUserPortfoliosWithMetrics(userId: string) {
           })
         );
 
-      // Totaux historiques : lignes BRVM uniquement (FCFA). Les lignes NGX (₦) ont leurs propres totaux.
+      // Totaux historiques : lignes BRVM uniquement (FCFA). Les lignes NGX (₦) et GSE (GH₵) ont leurs propres totaux.
       const metrics = metricsFor(byCurrency.XOF);
       const ngxMetricsRaw = byCurrency.NGN.length > 0 ? metricsFor(byCurrency.NGN) : null;
+      const gseMetricsRaw = byCurrency.GHS.length > 0 ? metricsFor(byCurrency.GHS) : null;
 
       const holdingsMeta = new Map(
         p.holdings.map((h) => [
@@ -197,11 +210,12 @@ export async function getUserPortfoliosWithMetrics(userId: string) {
         ])
       );
 
-      const enrich = (hms: HoldingMetrics[]): EnrichedHoldingMetrics[] =>
+      // Analyse BRVM (jeu de données BRVM, clé = ticker) : jamais appliquée à une ligne d'une autre place.
+      const enrich = (hms: HoldingMetrics[], brvmAnalysis = false): EnrichedHoldingMetrics[] =>
         hms.map((hm) => {
           const meta = hm.id ? holdingsMeta.get(hm.id) : undefined;
           const buyHorizon: BuyHorizonCode = meta?.buyHorizon ?? "MOYEN";
-          const analysis = meta ? metricsByTicker.get(meta.ticker) : undefined;
+          const analysis = meta && brvmAnalysis ? metricsByTicker.get(meta.ticker) : undefined;
           const advice = adviseHolding({
             buyHorizon,
             signal: analysis?.signal ?? null,
@@ -221,8 +235,9 @@ export async function getUserPortfoliosWithMetrics(userId: string) {
           };
         });
 
-      const enrichedHoldings = enrich(metrics.holdings);
+      const enrichedHoldings = enrich(metrics.holdings, true);
       const ngxEnriched = ngxMetricsRaw ? enrich(ngxMetricsRaw.holdings) : [];
+      const gseEnriched = gseMetricsRaw ? enrich(gseMetricsRaw.holdings) : [];
 
       // Courbe de valeur : lignes BRVM uniquement (la série NGX viendra séparément).
       const navSeries: PortfolioNavPoint[] = await getPortfolioNavSeries(
@@ -240,15 +255,28 @@ export async function getUserPortfoliosWithMetrics(userId: string) {
             currency: "NGN",
             metrics: { ...ngxMetricsRaw, holdings: ngxEnriched },
             indicativeFcfa: {
-              marketValue: ngnPerEur ? ngnToFcfaExact(ngxMetricsRaw.totalMarketValue, ngnPerEur.ngnPerEur) : null,
-              costBasis: ngnPerEur ? ngnToFcfaExact(ngxMetricsRaw.totalCostBasis, ngnPerEur.ngnPerEur) : null,
+              marketValue: ngnPerEur ? eurCrossToFcfaExact(ngxMetricsRaw.totalMarketValue, ngnPerEur.ngnPerEur) : null,
+              costBasis: ngnPerEur ? eurCrossToFcfaExact(ngxMetricsRaw.totalCostBasis, ngnPerEur.ngnPerEur) : null,
               rateDate: ngnPerEur?.date ?? null,
               rateSource: ngnPerEur?.source ?? null,
             },
           }
         : null;
 
-      const recap = adviceRecap([...enrichedHoldings, ...ngxEnriched].map((h) => h.advice));
+      const gse: PortfolioGseSection | null = gseMetricsRaw
+        ? {
+            currency: "GHS",
+            metrics: { ...gseMetricsRaw, holdings: gseEnriched },
+            indicativeFcfa: {
+              marketValue: ghsPerEur ? eurCrossToFcfaExact(gseMetricsRaw.totalMarketValue, ghsPerEur.perEur) : null,
+              costBasis: ghsPerEur ? eurCrossToFcfaExact(gseMetricsRaw.totalCostBasis, ghsPerEur.perEur) : null,
+              rateDate: ghsPerEur?.date ?? null,
+              rateSource: ghsPerEur?.source ?? null,
+            },
+          }
+        : null;
+
+      const recap = adviceRecap([...enrichedHoldings, ...ngxEnriched, ...gseEnriched].map((h) => h.advice));
       const otherHoldings: OtherHoldingMetrics[] = (otherByPortfolio.get(p.id) ?? []).map((row) => valueOtherHolding(row));
       const combined: PortfolioHeadline = combinePortfolioHeadline(
         {
@@ -284,6 +312,7 @@ export async function getUserPortfoliosWithMetrics(userId: string) {
         },
         navSeries,
         ngx,
+        gse,
         adviceRecap: recap,
         otherHoldings,
         combined,

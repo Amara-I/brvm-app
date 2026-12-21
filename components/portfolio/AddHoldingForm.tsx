@@ -9,13 +9,24 @@ import EducationTermLink from "@/components/education/EducationTermLink";
 import { useI18n } from "@/components/i18n/I18nProvider";
 import { showPortfolioApiError } from "@/components/portfolio/portfolio-i18n";
 import type { BuyHorizonCode } from "@/lib/calc/portfolio-advice";
+import type { LiveMarketCode } from "@/lib/markets/registry";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+
+/** Titres d'une place secondaire proposés à l'ajout (prix saisis dans la devise de la place). */
+export interface AddHoldingPlace {
+  exchange: LiveMarketCode;
+  tickers: string[];
+}
 
 interface AddHoldingFormProps {
   portfolioId: string;
   tickers: string[];
-  /** Titres NGX (prix en ₦). Optionnel : sans lui, le formulaire reste BRVM seul. */
-  ngxTickers?: string[];
+  /** Places secondaires (NGX en ₦, GSE en GH₵…). Optionnel : sans elles, le formulaire reste BRVM seul. */
+  places?: AddHoldingPlace[];
 }
+
+/** Valeur d'option d'une place secondaire : « GSE:ETI » (le ticker seul n'est pas unique entre places). */
+const placeValue = (exchange: string, ticker: string) => `${exchange}:${ticker}`;
 
 const inputStyle: React.CSSProperties = {
   background: C.bg,
@@ -27,13 +38,24 @@ const inputStyle: React.CSSProperties = {
   fontFamily: "inherit",
 };
 
-export default function AddHoldingForm({ portfolioId, tickers, ngxTickers = [] }: AddHoldingFormProps) {
+export default function AddHoldingForm({ portfolioId, tickers, places = [] }: AddHoldingFormProps) {
   const { t, labels } = useI18n();
   const [ticker, setTicker] = useState(tickers[0] ?? "");
   const [quantity, setQuantity] = useState("");
   const [avgBuyPrice, setAvgBuyPrice] = useState("");
   const [buyHorizon, setBuyHorizon] = useState<BuyHorizonCode>("MOYEN");
-  const isNgx = ngxTickers.includes(ticker);
+  // Valeur choisie : ticker BRVM nu, ou « PLACE:ticker » pour une place secondaire.
+  const sep = ticker.indexOf(":");
+  const exchange = sep > 0 ? (ticker.slice(0, sep) as LiveMarketCode) : null;
+  const plainTicker = sep > 0 ? ticker.slice(sep + 1) : ticker;
+  const currencyCode = exchange ? MARKET_REGISTRY[exchange].currency.code : "XOF";
+  const priceLabel =
+    currencyCode === "NGN"
+      ? t("portfolio.holdings.pruPriceNgn")
+      : currencyCode === "GHS"
+        ? t("portfolio.holdings.pruPriceGhs")
+        : t("portfolio.holdings.pruPrice");
+  const isForeign = exchange != null;
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -46,7 +68,8 @@ export default function AddHoldingForm({ portfolioId, tickers, ngxTickers = [] }
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        ticker,
+        ticker: plainTicker,
+        ...(exchange ? { exchange } : {}),
         quantity: Number(quantity),
         avgBuyPrice: Number(avgBuyPrice),
         buyDate: today,
@@ -75,7 +98,7 @@ export default function AddHoldingForm({ portfolioId, tickers, ngxTickers = [] }
           {t("portfolio.holdings.company")}
         </label>
         <select value={ticker} onChange={(e) => setTicker(e.target.value)} style={inputStyle}>
-          {ngxTickers.length > 0 ? (
+          {places.some((place) => place.tickers.length > 0) ? (
             <>
               <optgroup label="BRVM">
                 {tickers.map((tk) => (
@@ -84,13 +107,17 @@ export default function AddHoldingForm({ portfolioId, tickers, ngxTickers = [] }
                   </option>
                 ))}
               </optgroup>
-              <optgroup label="NGX">
-                {ngxTickers.map((tk) => (
-                  <option key={tk} value={tk}>
-                    {tk}
-                  </option>
+              {places
+                .filter((place) => place.tickers.length > 0)
+                .map((place) => (
+                  <optgroup key={place.exchange} label={place.exchange}>
+                    {place.tickers.map((tk) => (
+                      <option key={placeValue(place.exchange, tk)} value={placeValue(place.exchange, tk)}>
+                        {tk}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
-              </optgroup>
             </>
           ) : (
             tickers.map((tk) => (
@@ -117,14 +144,12 @@ export default function AddHoldingForm({ portfolioId, tickers, ngxTickers = [] }
       </div>
       <div>
         <label style={{ display: "block", fontSize: "0.7rem", color: C.textDim, marginBottom: 4 }}>
-          <EducationTermLink slug="pru">
-            {isNgx ? t("portfolio.holdings.pruPriceNgn") : t("portfolio.holdings.pruPrice")}
-          </EducationTermLink>
+          <EducationTermLink slug="pru">{priceLabel}</EducationTermLink>
         </label>
         <input
           type="number"
-          min={isNgx ? 0.01 : 1}
-          step={isNgx ? "0.01" : "1"}
+          min={isForeign ? 0.01 : 1}
+          step={isForeign ? "0.01" : "1"}
           required
           value={avgBuyPrice}
           onChange={(e) => setAvgBuyPrice(e.target.value)}

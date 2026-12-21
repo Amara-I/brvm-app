@@ -54,6 +54,7 @@ export const portfolio = {
       risk: "Risque par position",
       proposals: "Propositions à relire",
       fx: "1 NGN en FCFA",
+      fxGhs: "1 GH₵ en FCFA",
     },
     capitalSource: {
       portfolio: "Valeur de marché du portefeuille, en FCFA.",
@@ -117,7 +118,7 @@ export const portfolio = {
       below_suggested: "La ligne est nettement sous la taille suggérée.",
       unit_risk_too_wide: "L’écart jusqu’à l’invalidation est trop large pour financer une action.",
       plan_unavailable: "Pas de cours ou d’invalidation exploitable.",
-      fx_missing: "Taux NGN/FCFA indisponible : ligne exclue du total.",
+      fx_missing: "Taux de change vers le FCFA indisponible : ligne exclue du total.",
       liquidity_unknown: "Volume quotidien non observé : pas de plafond de liquidité.",
       aligned: "La ligne reste dans les repères.",
     },
@@ -129,7 +130,7 @@ export const portfolio = {
       loss_vs_concentration: "Tolérance aux pertes faible alors qu’un plafond indicatif est dépassé.",
       trading_vs_illiquid: "Type Trading alors qu’une part importante du portefeuille est peu liquide.",
       declared_capital_below_portfolio: "La valeur du portefeuille dépasse le capital investissable déclaré.",
-      fx_incomplete: "Une ligne NGX n’a pas de taux NGN/FCFA : elle n’entre pas dans le total.",
+      fx_incomplete: "Une ligne NGX ou GSE n’a pas de taux de change vers le FCFA : elle n’entre pas dans le total.",
       risk_off_low_tolerance: "Au moins une place est en régime défavorable, avec une tolérance aux pertes faible.",
     },
     columns: {
@@ -161,6 +162,8 @@ export const portfolio = {
       "Budget {budget} · risque par titre {perShare} · quantité au risque {byRisk} · poids R/R {weight} · après contraintes {suggested}.",
     fxAttribution:
       "Taux indicatif : 1 EUR = {ngn} NGN ({source}, {date}), 1 EUR = 655,957 XOF. Même conversion que la colonne « Cours FCFA », l’écart de risque utilise le montant non arrondi.",
+    fxAttributionGhs:
+      "Taux indicatif : 1 EUR = {ghs} GHS ({source}, {date}), 1 EUR = 655,957 XOF. Même conversion que pour le naira ; jamais un cours officiel de la Bourse du Ghana.",
     noMoves: "Aucune modification suggérée sur ce portefeuille.",
   },
   empty: {
@@ -247,6 +250,10 @@ export const portfolio = {
   ngxIndicative: "≈ {amount} (indicatif, taux du {date})",
   ngxNoRate: "Conversion FCFA indisponible (taux de change absent).",
   ngxNote: "Montants en naira, séparés des totaux FCFA. La conversion en FCFA est purement indicative.",
+  gseHeading: "Actions GSE (GH₵)",
+  gseIndicative: "≈ {amount} (indicatif, taux du {date})",
+  gseNoRate: "Conversion FCFA indisponible (taux de change absent).",
+  gseNote: "Montants en cédis (GH₵), séparés des totaux FCFA et du naira. La conversion en FCFA est purement indicative.",
   emptyLine: "Aucune position pour l’instant.",
   importStatement: "Importer un relevé SGI",
   fold: {
@@ -322,6 +329,7 @@ export const portfolio = {
     quantity: "Quantité",
     pruPrice: "Prix d'achat / PRU (FCFA)",
     pruPriceNgn: "Prix d'achat / PRU (₦)",
+    pruPriceGhs: "Prix d'achat / PRU (GH₵)",
     horizon: "Horizon d'achat",
     horizonAria: "Horizon d'achat",
     adding: "Ajout…",

@@ -1,7 +1,7 @@
 // POST /api/portfolio/:portfolioId/import — importe des positions depuis un .xlsx
 // multipart/form-data : file=<fichier> ; query mode=merge|replace (défaut merge)
 
-import { liveMarketsWith } from "@/lib/markets/registry";
+import { liveMarketsWith, parseLiveMarket } from "@/lib/markets/registry";
 import { marketRank } from "@/lib/markets/company-lookup";
 import { NextRequest } from "next/server";
 import { HoldingSide } from "@prisma/client";
@@ -54,18 +54,25 @@ export async function POST(
     where: { ticker: { in: tickers }, isActive: true, exchange: { in: liveMarketsWith("portfolio") } },
     select: { id: true, ticker: true, exchange: true },
   });
-  // Le fichier ne porte que des tickers : en cas d'homonyme entre places live,
-  // la place primaire gagne (ordre du registre), jamais un ordre arbitraire.
+  // Colonne « Place » (facultative) : clé (place, ticker). Sans place, en cas d'homonyme
+  // entre places live, la place primaire gagne (ordre du registre), jamais un ordre arbitraire.
   const companyByTicker = new Map<string, (typeof companies)[number]>();
+  const companyByPlace = new Map<string, (typeof companies)[number]>();
   for (const c of companies) {
+    companyByPlace.set(`${c.exchange}:${c.ticker}`, c);
     const prev = companyByTicker.get(c.ticker);
     if (!prev || marketRank(c.exchange) < marketRank(prev.exchange)) companyByTicker.set(c.ticker, c);
   }
+  const resolveCompany = (row: { ticker: string; exchange: string | null }) => {
+    if (!row.exchange) return companyByTicker.get(row.ticker);
+    const place = parseLiveMarket(row.exchange);
+    return place ? companyByPlace.get(`${place}:${row.ticker}`) : undefined;
+  };
 
   const unknown: string[] = [];
   const applicable = parsed.rows.filter((r) => {
-    if (!companyByTicker.has(r.ticker)) {
-      unknown.push(r.ticker);
+    if (!resolveCompany(r)) {
+      unknown.push(r.exchange ? `${r.exchange}:${r.ticker}` : r.ticker);
       return false;
     }
     return true;
@@ -88,7 +95,7 @@ export async function POST(
     }
 
     for (const row of applicable) {
-      const company = companyByTicker.get(row.ticker)!;
+      const company = resolveCompany(row)!;
       const buyDate = row.buyDate ? new Date(`${row.buyDate}T00:00:00.000Z`) : null;
 
       const existing =

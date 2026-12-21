@@ -196,6 +196,10 @@ export const charts = {
     type: "Type",
     kindPrice: "Price ≥ / ≤ FCFA threshold",
     kindPriceNgn: "Price ≥ / ≤ naira (₦) threshold",
+    kindPriceGhs: "Price ≥ / ≤ cedi (GH₵) threshold",
+    hintSecondary: "Threshold on the latest canonical price of {ticker}. Checked after each refresh of the exchange's quotes.",
+    hintWithPriceSecondary:
+      "Threshold on the latest canonical price of {ticker} (current {price}). Checked after each refresh of the exchange's quotes.",
     kindDaily: "Today's move ≥ Y%",
     kindHorizon: "1W / 1M move ≥ Y%",
     kindSignal: "BUY / STRONG BUY entry",
@@ -204,6 +208,7 @@ export const charts = {
     below: "Price ≤ threshold",
     thresholdFcfa: "Threshold (FCFA)",
     thresholdNgn: "Threshold (₦)",
+    thresholdGhs: "Threshold (GH₵)",
     note: "Note (optional)",
     notePlaceholder: "E.g. 2024 resistance",
     thresholdPercent: "Threshold (%)",

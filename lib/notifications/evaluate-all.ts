@@ -1,7 +1,9 @@
 // Évalue toutes les règles d'alerte contre les cours / indices CANONIQUES en base.
 // Jamais de prix inventé. Best-effort : un sous-ensemble qui échoue n'arrête pas les autres.
 
-import { liveMarketsWith } from "@/lib/markets/registry";
+import { isPrimaryMarket, liveMarketsWith, usesBareSymbolKeys } from "@/lib/markets/registry";
+import { marketRank } from "@/lib/markets/company-lookup";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { AlertRuleKind, type Prisma } from "@prisma/client";
 import { prisma } from "../prisma";
 import { evaluateActivePriceAlerts } from "../alerts/evaluate-price-alerts";
@@ -63,13 +65,15 @@ function numParam(raw: unknown): number | null {
 }
 
 const ALL_EXCHANGES: AlertExchange[] = liveMarketsWith("alerts");
+/** Places dont la watchlist notifie un détachement de dividende proche. */
+const WATCHLIST_DIVIDEND_EXCHANGES: readonly AlertExchange[] = ["BRVM", "GSE"];
 
 export async function evaluateAllAlerts(options?: {
   tickers?: string[];
   now?: Date;
   skipEmailFlush?: boolean;
   /**
-   * Places à évaluer. Défaut : BRVM + NGX (cron quotidien, actualisation BRVM).
+   * Places à évaluer. Défaut : toutes les places qui ouvrent les alertes (BRVM, NGX, GSE ; cron quotidien).
    * `["NGX"]` après l'actualisation des cours NGX : seuils, règles et signaux NGX
    * uniquement — portefeuille, indices phares BRVM, rappels de séance et digest
    * e-mail restent au cron (comportement BRVM inchangé).
@@ -114,7 +118,7 @@ export async function evaluateAllAlerts(options?: {
   }
 
   if (withBrvm) {
-    // Portefeuilles : lignes BRVM (FCFA) et NGX (₦), évaluées au cron quotidien.
+    // Portefeuilles : lignes BRVM (FCFA), NGX (₦) et GSE (GH₵), évaluées au cron quotidien.
     try {
       const port = await evaluatePortfolioAlerts({ now, today });
       summary.portfolio = port;
@@ -314,9 +318,9 @@ async function evaluateUserRules(opts: {
         type: "PRIX",
         title: `${rule.ticker} : variation du jour ${fmtSignedPct(change)}`,
         body:
-          quote.exchange === "NGX"
-            ? `Seuil ${fmtSignedPct(threshold)}. Cours ${fmtMoneyFor("NGX", move.close)}.`
-            : `Seuil ${fmtSignedPct(threshold)} (collier BRVM typique ±${7.5} %). Cours ${fmtFcfa(move.close)}.`,
+          isPrimaryMarket(quote.exchange)
+            ? `Seuil ${fmtSignedPct(threshold)} (collier BRVM typique ±${7.5} %). Cours ${fmtFcfa(move.close)}.`
+            : `Seuil ${fmtSignedPct(threshold)}. Cours ${fmtMoneyFor(quote.exchange, move.close)}.`,
         ticker: rule.ticker,
         exchange: quote.exchange,
         preferChart: true,
@@ -428,7 +432,7 @@ async function evaluatePortfolioAlerts(opts: {
 
   const userIds = [...new Set(holdings.map((h) => h.portfolio.userId))];
   const prefsByUser = await getPrefsMap(userIds);
-  // BRVM (FCFA) et NGX (₦) : chaque ligne est notifiée dans la devise de sa place.
+  // BRVM (FCFA), NGX (₦), GSE (GH₵) : chaque ligne est notifiée dans la devise de sa place.
   const quotes = await loadLatestQuotes(undefined, ALL_EXCHANGES);
   const quoteByCompany = new Map(quotes.map((q) => [q.companyId, q]));
 
@@ -533,8 +537,9 @@ async function evaluateWatchlistAlerts(opts: {
   const moveByCompany = new Map<string, { change: number | null; close: number }>();
   for (const q of quotes) moveByCompany.set(q.companyId, await dailyMove(q));
 
-  // Dividendes canoniques BRVM dont le détachement approche.
-  const brvmCompanyIds = quotes.filter((q) => q.exchange === "BRVM").map((q) => q.companyId);
+  // Dividendes canoniques dont le détachement approche : BRVM et GSE (dividendes et dates de
+  // détachement en base). NGX : pas de dates de détachement fiables, comportement inchangé.
+  const brvmCompanyIds = quotes.filter((q) => WATCHLIST_DIVIDEND_EXCHANGES.includes(q.exchange)).map((q) => q.companyId);
   const horizon = new Date(opts.now.getTime() + (WATCHLIST_DIVIDEND_WINDOW_DAYS + 1) * 86_400_000);
   const dividends = brvmCompanyIds.length
     ? await prisma.dividend.findMany({
@@ -587,7 +592,7 @@ async function evaluateWatchlistAlerts(opts: {
         userId: item.userId,
         type: "PRIX",
         title: `${item.ticker} (suivi) : détachement du dividende ${exDateDelayLabel(days)}`,
-        body: `Dividende exercice ${d.year} : ${fmtFcfa(amount)} par action, détachement le ${exDay}.`,
+        body: `Dividende exercice ${d.year} : ${fmtMoneyFor(quote.exchange, amount)} par action, détachement le ${exDay}.`,
         ticker: item.ticker,
         exchange: quote.exchange,
         prefs,
@@ -614,104 +619,129 @@ async function evaluateSignalAlerts(opts: {
   const holdings = await prisma.portfolioHolding.findMany({
     include: { company: { select: { ticker: true } }, portfolio: { select: { userId: true } } },
   });
-  const watchers = new Map<string, Set<string>>(); // ticker -> userIds
-  for (const r of rules) {
-    if (!r.ticker) continue;
-    if (!watchers.has(r.ticker)) watchers.set(r.ticker, new Set());
-    watchers.get(r.ticker)!.add(r.userId);
-  }
-  const explicit = new Set<string>(); // userId|ticker suivis par règle ou ligne de portefeuille
-  for (const r of rules) if (r.ticker) explicit.add(`${r.userId}|${r.ticker}`);
-  for (const h of holdings) {
-    if (!watchers.has(h.company.ticker)) watchers.set(h.company.ticker, new Set());
-    watchers.get(h.company.ticker)!.add(h.portfolio.userId);
-    explicit.add(`${h.portfolio.userId}|${h.company.ticker}`);
-  }
   // Watchlist (★) : entrée en ACHAT / ACHAT FORT notifiée sans règle explicite
   // (réglage « Ma liste » activé ; signal par défaut = ACHAT FORT).
   const watchlistRows = await prisma.watchlistItem
-    .findMany({ select: { userId: true, ticker: true } })
-    .catch(() => [] as Array<{ userId: string; ticker: string }>);
+    .findMany({ select: { userId: true, companyId: true, ticker: true } })
+    .catch(() => [] as Array<{ userId: string; companyId: string | null; ticker: string }>);
+
+  // Entrées brutes (utilisateur, ticker, société) : le ticker seul n'est pas unique entre places
+  // (ETI, TOTAL existent à la NGX et à la GSE) ; la société (companyId) est la clé sûre.
+  type Entry = { userId: string; ticker: string; companyId: string | null; kind: "rule" | "holding" | "watchlist"; ruleId?: string };
+  const entries: Entry[] = [];
+  for (const r of rules) {
+    if (r.ticker) entries.push({ userId: r.userId, ticker: r.ticker, companyId: r.companyId ?? null, kind: "rule", ruleId: r.id });
+  }
+  for (const h of holdings) {
+    entries.push({ userId: h.portfolio.userId, ticker: h.company.ticker, companyId: h.companyId ?? null, kind: "holding" });
+  }
   for (const w of watchlistRows) {
-    if (!watchers.has(w.ticker)) watchers.set(w.ticker, new Set());
-    watchers.get(w.ticker)!.add(w.userId);
+    entries.push({ userId: w.userId, ticker: w.ticker, companyId: w.companyId ?? null, kind: "watchlist" });
   }
-  const watchlistOnly = new Set(
-    watchlistRows.map((w) => `${w.userId}|${w.ticker}`).filter((k) => !explicit.has(k))
-  );
 
-  const result = { checked: watchers.size, triggered: 0 };
-  if (watchers.size === 0) return result;
+  const result = { checked: 0, triggered: 0 };
+  if (entries.length === 0) return result;
 
-  // Place de chaque titre suivi : BRVM et NGX → signal technique (lib/technical-analysis) ; score = note de la place.
-  // Bornée aux places demandées : un homonyme d'une autre place (ETI GSE) ne
-  // doit pas écraser la place d'un ticker suivi (ETI NGX).
+  // Place de chaque titre suivi. Bornée aux places demandées : un homonyme d'une autre place
+  // (ETI GSE) ne doit pas écraser la place d'un ticker suivi (ETI NGX).
   const placed = await prisma.company.findMany({
-    where: { ticker: { in: [...watchers.keys()] }, exchange: { in: opts.exchanges } },
-    select: { ticker: true, exchange: true },
+    where: { ticker: { in: [...new Set(entries.map((e) => e.ticker))] }, exchange: { in: opts.exchanges } },
+    select: { id: true, ticker: true, exchange: true },
   });
-  const exchangeByTicker = new Map(placed.map((c) => [c.ticker, alertExchangeOf(c.exchange)] as const));
-  // Restreint aux places demandées (ex. NGX seule après l'actualisation NGX).
-  for (const ticker of [...watchers.keys()]) {
-    const placeOf = exchangeByTicker.get(ticker);
-    if (!placeOf || !opts.exchanges.includes(placeOf)) watchers.delete(ticker);
+  const placedById = new Map(placed.map((c) => [c.id, c] as const));
+  const placedByTicker = new Map<string, typeof placed>();
+  for (const c of placed) placedByTicker.set(c.ticker, [...(placedByTicker.get(c.ticker) ?? []), c]);
+  /** Société d'une entrée : companyId d'abord ; sans lui (règle ancienne), la place primaire puis l'ordre du registre. */
+  const resolve = (entry: Entry) => {
+    if (entry.companyId) return placedById.get(entry.companyId);
+    const same = placedByTicker.get(entry.ticker) ?? [];
+    return [...same].sort((a, b) => marketRank(a.exchange) - marketRank(b.exchange))[0];
+  };
+
+  type Watched = { ticker: string; exchange: AlertExchange; users: Set<string> };
+  const watchers = new Map<string, Watched>(); // companyId -> suivi
+  const explicit = new Set<string>(); // userId|companyId suivis par règle ou ligne de portefeuille
+  const watchlistUsers = new Set<string>(); // userId|companyId présents dans la watchlist
+  const ruleCompany = new Map<string, string>(); // ruleId -> companyId
+  for (const entry of entries) {
+    const company = resolve(entry);
+    if (!company) continue; // place non demandée (ex. NGX seule après l'actualisation NGX)
+    const watched = watchers.get(company.id) ?? {
+      ticker: company.ticker,
+      exchange: alertExchangeOf(company.exchange),
+      users: new Set<string>(),
+    };
+    watched.users.add(entry.userId);
+    watchers.set(company.id, watched);
+    const key = `${entry.userId}|${company.id}`;
+    if (entry.kind === "watchlist") watchlistUsers.add(key);
+    else explicit.add(key);
+    if (entry.ruleId) ruleCompany.set(entry.ruleId, company.id);
   }
+  const watchlistOnly = new Set([...watchlistUsers].filter((k) => !explicit.has(k)));
+
   result.checked = watchers.size;
   if (watchers.size === 0) return result;
-  const watchedExchanges = new Set([...watchers.keys()].map((t) => exchangeByTicker.get(t) ?? "BRVM"));
+  const watchedExchanges = new Set([...watchers.values()].map((w) => w.exchange));
 
-  const byTicker = new Map<string, { label: string; score: number; stage?: string }>();
+  // Signal et score par (place, ticker). BRVM : jeu de données BRVM ; places secondaires
+  // (NGX, GSE) : screener de la place (signal technique, comme la BRVM ; note de la place à côté).
+  const bySymbol = new Map<string, { label: string; score: number; stage?: string }>();
+  const symbolKey = (exchange: string, ticker: string) => `${exchange}:${ticker}`;
   if (watchedExchanges.has("BRVM")) {
     const [dataset, spark] = await Promise.all([
       loadCompaniesFullDataset(),
       getMarketSparkSeriesByTicker().catch(() => ({})),
     ]);
     for (const { co, metrics: m } of allCompaniesWithMetrics(dataset, spark)) {
-      byTicker.set(co.ticker, { label: m.signal.label, score: m.score, stage: m.signalStage });
+      bySymbol.set(symbolKey("BRVM", co.ticker), { label: m.signal.label, score: m.score, stage: m.signalStage });
     }
   }
-  if (watchedExchanges.has("NGX")) {
-    const screener = await loadNgxScreener().catch(() => null);
+  for (const place of watchedExchanges) {
+    if (isPrimaryMarket(place)) continue;
+    const screener = await loadNgxScreener({ market: place as SecondaryMarketCode }).catch(() => null);
     for (const row of screener?.rows ?? []) {
-      // Signal technique (comme la BRVM) ; la note NGX reste affichée à côté, inchangée.
       const signal = row.technical?.signal;
       if (signal && row.overall != null)
-        byTicker.set(row.ticker, { label: signal.label, score: row.overall, stage: row.technical?.stage });
+        bySymbol.set(symbolKey(place, row.ticker), { label: signal.label, score: row.overall, stage: row.technical?.stage });
     }
   }
-  const prefsByUser = await getPrefsMap([...new Set([...watchers.values()].flatMap((s) => [...s]))]);
+  const prefsByUser = await getPrefsMap([...new Set([...watchers.values()].flatMap((w) => [...w.users]))]);
 
-  for (const [ticker, userIds] of watchers) {
-    const m = byTicker.get(ticker);
+  for (const [companyId, watched] of watchers) {
+    const { ticker, exchange } = watched;
+    const m = bySymbol.get(symbolKey(exchange, ticker));
     if (!m) continue;
     const label = m.label;
     const score = m.score;
-    const exchange = exchangeByTicker.get(ticker) ?? "BRVM";
     const isStrong = label === "ACHAT FORT" || label === "ACHAT";
     if (!isStrong) continue;
 
-    for (const userId of userIds) {
+    for (const userId of watched.users) {
       const prefs = prefsByUser.get(userId);
       if (!prefs?.signalEnabled) continue;
-      if (watchlistOnly.has(`${userId}|${ticker}`) && !prefs.watchlistEnabled) continue;
-      const rule = rules.find((r) => r.userId === userId && r.ticker === ticker);
+      if (watchlistOnly.has(`${userId}|${companyId}`) && !prefs.watchlistEnabled) continue;
+      const rule = rules.find((r) => r.userId === userId && ruleCompany.get(r.id) === companyId);
       const params = rule ? (asRecord(rule.params) as SignalEntryParams) : { signal: "ACHAT FORT" as const };
       const wanted = params.signal ?? "ACHAT FORT";
       if (wanted === "ACHAT FORT" && label !== "ACHAT FORT") continue;
       if (params.minScore != null && score < params.minScore) continue;
 
-      const key = fireKey(opts.today, ticker, label.replace(/\s+/g, "_"));
+      // Clé de règle : ticker nu pour BRVM et NGX (clés déjà en base inchangées), place préfixée sinon.
+      const key = fireKey(opts.today, dedupeSymbol(exchange, ticker), label.replace(/\s+/g, "_"));
       if (rule && alreadyFiredToday(rule.lastFireKey, key)) continue;
 
       // « Entre en » : on ne renotifie pas un signal inchangé. Si la dernière
       // alerte signal de ce titre (fenêtre de 30 j) porte déjà ce libellé,
-      // l'information n'est pas nouvelle.
+      // l'information n'est pas nouvelle. Les alertes d'une place à clés préfixées
+      // (GSE) portent `payload.exchange` : l'homonyme d'une autre place n'est pas lu.
       const last = await prisma.notificationEvent.findFirst({
         where: {
           userId,
           type: "SIGNAUX",
           ticker,
           createdAt: { gte: new Date(opts.now.getTime() - SIGNAL_REPEAT_WINDOW_DAYS * 86_400_000) },
+          ...(usesBareSymbolKeys(exchange) ? {} : { payload: { path: ["exchange"], equals: exchange } }),
         },
         orderBy: { createdAt: "desc" },
         select: { payload: true },
@@ -728,7 +758,7 @@ async function evaluateSignalAlerts(opts: {
         alertRuleId: rule?.id ?? null,
         prefs,
         now: opts.now,
-        payload: { signal: label, score, stage: m.stage ?? null },
+        payload: { signal: label, score, stage: m.stage ?? null, ...(usesBareSymbolKeys(exchange) ? {} : { exchange }) },
         dedupeKey: dedupeKey("SIGNAL", dedupeSymbol(exchange, ticker), label, opts.today),
       });
       if (emitted.created) {

@@ -8,7 +8,7 @@ import { actionsByTicker } from "@/lib/corporate-actions/load";
 import type { AdjustmentAction } from "@/lib/corporate-actions/types";
 import { displayPosition, type PositionTrade } from "@/lib/corporate-actions/positions";
 import { isDatabaseUnavailable } from "@/lib/db/is-database-unavailable";
-import { latestEurNgnRate, XOF_PER_EUR } from "@/lib/markets/fx";
+import { latestEurCrossRate, latestEurNgnRate, XOF_PER_EUR } from "@/lib/markets/fx";
 import { prisma } from "@/lib/prisma";
 import { parsePortfolioType } from "@/lib/portfolio-types";
 import { analyzePortfolio, type AnalysisHoldingInput, type MarketContext, type PortfolioAnalysis } from "./analyze";
@@ -17,7 +17,7 @@ import { isMissingInvestorProfileTable } from "./missing-table";
 import { emptyMacroReadings, type IndexSeries } from "./market-regime";
 
 const PRICE_ROWS = 40;
-const INDEX_CODES = ["BRVM_COMPOSITE", "BRVM_30", "NGX_ASI"] as const;
+const INDEX_CODES = ["BRVM_COMPOSITE", "BRVM_30", "NGX_ASI", "GSE_CI"] as const;
 
 export interface LoadedAnalyses {
   analyses: PortfolioAnalysis[];
@@ -46,7 +46,7 @@ export async function loadMarketContext(now = new Date()): Promise<MarketContext
   since.setUTCFullYear(since.getUTCFullYear() - 1);
   const today = now.toISOString().slice(0, 10);
 
-  const [indexRows, breadthRows, fx] = await Promise.all([
+  const [indexRows, breadthRows, fx, ghsFx] = await Promise.all([
     prisma.marketIndexValue.findMany({
       where: {
         isCanonical: true,
@@ -68,6 +68,11 @@ export async function loadMarketContext(now = new Date()): Promise<MarketContext
     latestEurNgnRate(prisma).catch((err: unknown) => {
       if (isDatabaseUnavailable(err)) throw err;
       console.error("[portfolio-analysis] taux NGN indisponible", err);
+      return null;
+    }),
+    latestEurCrossRate(prisma, "GHS").catch((err: unknown) => {
+      if (isDatabaseUnavailable(err)) throw err;
+      console.error("[portfolio-analysis] taux GHS indisponible", err);
       return null;
     }),
   ]);
@@ -109,8 +114,9 @@ export async function loadMarketContext(now = new Date()): Promise<MarketContext
     breadth,
     macros,
     ngnPerEur: fx?.ngnPerEur ?? null,
-    fxAsOf: fx?.date ?? null,
-    fxSource: fx?.source ?? null,
+    ghsPerEur: ghsFx?.perEur ?? null,
+    fxAsOf: fx?.date ?? ghsFx?.date ?? null,
+    fxSource: fx?.source ?? ghsFx?.source ?? null,
   };
 }
 
@@ -125,7 +131,7 @@ async function loadBreadth(): Promise<Array<{ exchange: LiveMarketCode; change: 
       ORDER BY date DESC
       LIMIT 1
     ) ph ON true
-    WHERE c.is_active = true AND c.exchange IN ('BRVM', 'NGX')
+    WHERE c.is_active = true AND c.exchange IN ('BRVM', 'NGX', 'GSE')
   `;
   return rows.map((row) => ({
     exchange: coerceLiveMarket(row.exchange),
@@ -307,7 +313,7 @@ async function buildAnalyses(userIds: string[], market: MarketContext): Promise<
           actions
         );
         const market = liveMarketForCurrency(portfolioCurrencyOf(holding.company)) ?? PRIMARY_MARKET_CODE;
-        const currency = holding.company.currency === "NGN" ? "NGN" : "XOF";
+        const currency = portfolioCurrencyOf(holding.company);
         return {
           ticker,
           name: holding.company.name,

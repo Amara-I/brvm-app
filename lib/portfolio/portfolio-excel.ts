@@ -2,7 +2,12 @@
  * Export / import Excel du portefeuille (positions).
  *
  * Format stable (feuille « Positions ») pour un aller-retour exact :
- *   Ticker | Société | Quantité | PRU (FCFA) | Date d'achat | Horizon | Notes
+ *   Ticker | Société | Quantité | PRU (FCFA) | Date d'achat | Horizon | Notes | Place
+ *
+ * « Place » (BRVM, NGX, GSE) est facultative à l'import : le ticker seul n'est pas
+ * unique entre places (ETI, TOTAL existent à la NGX et à la GSE). Sans place, la
+ * place primaire (puis l'ordre du registre) l'emporte. Le PRU est dans la devise
+ * de la place (FCFA, ₦, GH₵) malgré l'en-tête historique « PRU (FCFA) ».
  *
  * Les dates sont exportées en TEXTE JJ/MM/AAAA (pas de sérial Excel) pour
  * éviter les décalages de fuseau à la réouverture / réimport.
@@ -21,6 +26,7 @@ export const PORTFOLIO_EXCEL_HEADERS = [
   "Date d'achat",
   "Horizon",
   "Notes",
+  "Place",
 ] as const;
 
 export type PortfolioExcelExportRow = {
@@ -32,6 +38,8 @@ export type PortfolioExcelExportRow = {
   buyDate: string | null;
   buyHorizon: BuyHorizonCode;
   notes: string | null;
+  /** Place du titre (BRVM, NGX, GSE). Absent = non précisée. */
+  exchange?: string | null;
 };
 
 export type PortfolioExcelTradeExportRow = {
@@ -53,6 +61,8 @@ export type PortfolioExcelImportRow = {
   buyDate: string | null;
   buyHorizon: BuyHorizonCode;
   notes: string | null;
+  /** Place lue dans la colonne « Place » (MAJUSCULES), null si absente. */
+  exchange: string | null;
 };
 
 export type PortfolioExcelParseResult = {
@@ -102,6 +112,9 @@ const HEADER_ALIASES: Record<string, (typeof PORTFOLIO_EXCEL_HEADERS)[number]> =
   horizon: "Horizon",
   notes: "Notes",
   commentaire: "Notes",
+  place: "Place",
+  marche: "Place",
+  exchange: "Place",
 };
 
 /** Date calendaire UTC (champs Prisma @db.Date). */
@@ -204,6 +217,7 @@ export function buildPortfolioWorkbook(
       "", // date forcée en texte ci-dessous
       r.buyHorizon,
       r.notes ?? "",
+      r.exchange ?? "",
     ]);
   }
   const ws = XLSX.utils.aoa_to_sheet(aoa);
@@ -220,6 +234,7 @@ export function buildPortfolioWorkbook(
     { wch: 14 },
     { wch: 10 },
     { wch: 28 },
+    { wch: 8 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, PORTFOLIO_EXCEL_SHEET);
 
@@ -262,7 +277,7 @@ export function buildPortfolioWorkbook(
     ["Format", "OuestBourse Positions v2"],
     [
       "Import",
-      "Feuille Positions : dates en JJ/MM/AAAA (texte). Société ignorée (lookup Ticker). Mode remplacer = reconstitution exacte. Lignes NGX : prix en naira (₦), bien que la colonne s'appelle PRU (FCFA).",
+      "Feuille Positions : dates en JJ/MM/AAAA (texte). Société ignorée (lookup Ticker). Mode remplacer = reconstitution exacte. Colonne Place (BRVM, NGX, GSE) facultative mais conseillée (ETI, TOTAL existent à la NGX et à la GSE). PRU dans la devise de la place : FCFA (BRVM), naira ₦ (NGX), cédi GH₵ (GSE), bien que la colonne s'appelle PRU (FCFA).",
     ],
   ]);
   XLSX.utils.book_append_sheet(wb, meta, "Info");
@@ -348,6 +363,8 @@ export function parsePortfolioExcelBuffer(buffer: Buffer): PortfolioExcelParseRe
       : null;
     const horizonRaw = colIndex.has("Horizon") ? line[colIndex.get("Horizon")!] : null;
     const notesRaw = colIndex.has("Notes") ? line[colIndex.get("Notes")!] : null;
+    const placeRaw = colIndex.has("Place") ? cellStr(line[colIndex.get("Place")!]).toUpperCase() : "";
+    const exchange = placeRaw || null;
 
     if (!ticker) {
       errors.push(`Ligne ${lineNo} : ticker manquant.`);
@@ -361,11 +378,13 @@ export function parsePortfolioExcelBuffer(buffer: Buffer): PortfolioExcelParseRe
       errors.push(`Ligne ${lineNo} (${ticker}) : PRU invalide.`);
       return;
     }
-    if (seen.has(ticker)) {
+    // Doublon = même place ET même ticker (ETI NGX et ETI GSE sont deux titres).
+    const seenKey = `${exchange ?? ""}:${ticker}`;
+    if (seen.has(seenKey)) {
       errors.push(`Ligne ${lineNo} (${ticker}) : ticker en double — ligne ignorée.`);
       return;
     }
-    seen.add(ticker);
+    seen.add(seenKey);
 
     let buyDate: string | null = null;
     if (buyDateRaw != null && cellStr(buyDateRaw) !== "") {
@@ -384,6 +403,7 @@ export function parsePortfolioExcelBuffer(buffer: Buffer): PortfolioExcelParseRe
       buyDate,
       buyHorizon: parseHorizon(horizonRaw),
       notes,
+      exchange,
     });
   });
 

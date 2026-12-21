@@ -132,7 +132,7 @@ describe("routes et navigation", () => {
     expect(indexChartApiPath("BRVM_30", "BRVM", "1Y", "1W")).toBe("/api/charts/indices/BRVM_30?range=1Y&interval=1W&exchange=BRVM");
     expect(indexChartApiPath("GSE_CI", "GSE", "1Y")).toBe("/api/charts/indices/GSE_CI?range=1Y&interval=1D&exchange=GSE");
     expect(indexChartApiPath("X", "JSE", "1Y")).toBe("/api/charts/indices/X?range=1Y&interval=1D");
-    expect(chartMarketConfig("GSE")).toMatchObject({ id: "GSE", currency: "GHS", priceDecimals: 2, accountTools: false });
+    expect(chartMarketConfig("GSE")).toMatchObject({ id: "GSE", currency: "GHS", priceDecimals: 2, accountTools: true });
     expect(chartCatalogHref({ kind: "company", symbol: "mtngh", exchange: "GSE" })).toBe("/marches/gse/actions/MTNGH?tab=charts");
     expect(chartCatalogHref({ kind: "index", symbol: "gse_ci", exchange: "GSE" })).toBe("/marches/gse/indices/GSE_CI?vue=graphe");
     expect(chartMarketConfig(undefined)).toMatchObject({ id: "BRVM", currency: "XOF", priceDecimals: 0 });

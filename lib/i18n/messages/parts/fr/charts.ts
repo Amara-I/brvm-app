@@ -196,6 +196,10 @@ export const charts = {
     type: "Type",
     kindPrice: "Cours ≥ / ≤ seuil FCFA",
     kindPriceNgn: "Cours ≥ / ≤ seuil en naira (₦)",
+    kindPriceGhs: "Cours ≥ / ≤ seuil en cédis (GH₵)",
+    hintSecondary: "Seuil sur le dernier cours canonique de {ticker}. Vérifié après chaque actualisation des cours de la place.",
+    hintWithPriceSecondary:
+      "Seuil sur le dernier cours canonique de {ticker} (actuel {price}). Vérifié après chaque actualisation des cours de la place.",
     kindDaily: "Variation du jour ≥ Y %",
     kindHorizon: "Variation 1S / 1M ≥ Y %",
     kindSignal: "Entrée ACHAT / ACHAT FORT",
@@ -204,6 +208,7 @@ export const charts = {
     below: "Cours ≤ seuil",
     thresholdFcfa: "Seuil (FCFA)",
     thresholdNgn: "Seuil (₦)",
+    thresholdGhs: "Seuil (GH₵)",
     note: "Note (optionnel)",
     notePlaceholder: "Ex. resistance 2024",
     thresholdPercent: "Seuil (%)",
