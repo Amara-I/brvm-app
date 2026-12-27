@@ -6,6 +6,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { marketCachedLoader } from "@/lib/cache/market-cache";
 import { isIndexLevelInstrument } from "@/lib/markets/instrument-type";
+import { dedupeMarketDocuments } from "@/lib/markets/document-dedupe";
 import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { loadLatestCanonicalPrice } from "@/lib/db/latest-canonical";
 import {
@@ -208,7 +209,9 @@ export async function loadNgxSheet(ticker: string, market: SecondaryMarketCode =
     prisma.companyDocument.findMany({
       where: { companyId: meRow.id },
       orderBy: { publishedAt: "desc" },
-      take: 40,
+      // GSE : la même publication existe sous /pressrelease/ et /financial-statement/ ; on lit plus
+      // large pour garder 40 documents distincts après dédoublonnage.
+      take: market === "GSE" ? 80 : 40,
       select: {
         title: true,
         filename: true,
@@ -256,7 +259,7 @@ export async function loadNgxSheet(ticker: string, market: SecondaryMarketCode =
       url: e.url,
       sourceName: e.sourceName,
     })),
-    documents: documents.map((d) => ({
+    documents: dedupeMarketDocuments(market, documents).slice(0, 40).map((d) => ({
       title: d.title,
       filename: d.filename,
       url: d.url,
