@@ -9,6 +9,13 @@ import type { CandleInterval } from "./ohlc-aggregate";
 import { splitBetween } from "@/lib/corporate-actions/adjust";
 import type { AdjustmentAction } from "@/lib/corporate-actions/types";
 import { marketCapBn } from "@/lib/ngx/valuation";
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
+
+/** Pays et drapeau de la place (la GSE recevait « Nigeria » et 🇳🇬). */
+function chartPayloadCountry(market: string | null | undefined): { country: string; flag: string } {
+  if (String(market ?? "NGX").toUpperCase() === "GSE") return { country: "Ghana", flag: MARKET_REGISTRY.GSE.flag };
+  return { country: "Nigeria", flag: "🇳🇬" };
+}
 
 export interface NgxChartPayloadInput {
   kind: "company" | "index";
@@ -24,6 +31,8 @@ export interface NgxChartPayloadInput {
   sources: string[];
   /** Titres en circulation (aujourd'hui) — uniquement pour la capitalisation. */
   sharesOutstanding: number | null;
+  /** Place de la série (NGX par défaut) : pays et drapeau du payload. */
+  market?: string | null;
 }
 
 export interface NgxChartPayloadQuery extends ChartWindowQuery {
@@ -104,8 +113,8 @@ export function buildNgxChartPayload(input: NgxChartPayloadInput, query: NgxChar
     ticker: input.symbol,
     name: input.name,
     color: input.color,
-    country: "Nigeria",
-    countryFlag: "🇳🇬",
+    country: chartPayloadCountry(input.market).country,
+    countryFlag: chartPayloadCountry(input.market).flag,
     sector: input.sector,
     series: windowed.series.map(stripPoint),
     lookback: lookback.map(stripPoint),
