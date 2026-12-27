@@ -3,7 +3,7 @@
 // Workbench graphique OuestBourse — /graphes.
 
 import { type LiveMarketCode, coerceLiveMarket, isPrimaryMarket, marketSupports } from "@/lib/markets/registry";
-import { secondaryMarketCapText } from "@/lib/markets/secondary-display";
+import { secondaryMarketCapText, zeroVolumeIsKnown } from "@/lib/markets/secondary-display";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -1131,7 +1131,9 @@ export default function ChartWorkbench({
           <Metric
             label={t("charts.metrics.volume")}
             value={
-              stats?.lastVolume != null && stats.lastVolume > 0 ? format.number(stats.lastVolume) : "N/D"
+              stats?.lastVolume != null && (stats.lastVolume > 0 || zeroVolumeIsKnown(activeExchange))
+                ? format.number(stats.lastVolume)
+                : "N/D"
             }
           />
           )}
@@ -1513,6 +1515,7 @@ export default function ChartWorkbench({
                 percentScale={percentScale}
                 logScale={logScale}
                 priceDecimals={priceDecimals}
+                zeroVolumeKnown={zeroVolumeIsKnown(activeExchange)}
                 height={chartHeight}
                 drawTool={activeTool}
                 clearDrawToken={clearDrawToken}

@@ -190,6 +190,8 @@ export interface TradingChartProps {
   logScale?: boolean;
   /** Décimales des cours (BRVM : 0, NGX : 2). Valeur primitive : stable dans les deps de l'effet. */
   priceDecimals?: number;
+  /** GSE : un volume 0 (séance sans échange) s'affiche « 0 » au lieu de « Vol N/D ». */
+  zeroVolumeKnown?: boolean;
   height?: number;
   drawTool?: DrawToolId;
   clearDrawToken?: number;
@@ -259,6 +261,7 @@ export default function TradingChart({
   percentScale = false,
   logScale = false,
   priceDecimals = 0,
+  zeroVolumeKnown = false,
   height = 560,
   drawTool = "cross",
   clearDrawToken = 0,
@@ -1339,7 +1342,7 @@ export default function TradingChart({
       const prevClose = i > 0 ? hoverCandles[i - 1]!.close : null;
       const base = prevClose != null && prevClose > 0 ? prevClose : c.open;
       const chg = base > 0 ? ((c.close - base) / base) * 100 : 0;
-      onCrosshair?.(ohlcLegend(c.open, c.high, c.low, c.close, chg, c.volume, locale, format, priceDecimals));
+      onCrosshair?.(ohlcLegend(c.open, c.high, c.low, c.close, chg, c.volume, locale, format, priceDecimals, zeroVolumeKnown));
       onCrosshairPoint?.({
         time: c.time,
         open: c.open,

@@ -4,6 +4,8 @@
 // (lib/entitlements) : cours, variation, séance, source et dernier dividende seulement.
 import type { Viewer } from "@/lib/entitlements/viewer";
 import { dataSourceLabel } from "@/lib/api/data-source-label";
+import { marketCurrencyLabel } from "@/lib/markets/registry";
+import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { companyLink } from "./links";
 
 export const ND = "N/D" as const;
@@ -202,15 +204,16 @@ export function brvmSnapshot(sheet: BrvmSheetLike, viewer: Viewer) {
   };
 }
 
-export function ngxSnapshot(sheet: NgxSheetLike, viewer: Viewer) {
+/** Fiche d'une place secondaire (NGX par défaut ; GSE en GH₵) : devise et lien tirés du registre. */
+export function ngxSnapshot(sheet: NgxSheetLike, viewer: Viewer, market: SecondaryMarketCode = "NGX") {
   const h = sheet.model.header;
   const d = sheet.model.dividends;
   const base = {
     found: true as const,
     ticker: sheet.page.ticker,
     name: sheet.page.name,
-    exchange: "NGX",
-    currency: "NGN",
+    exchange: market,
+    currency: marketCurrencyLabel(market),
     sector: sheet.page.sectorName || ND,
     price: positive(h.close),
     dayChangePercent: num(h.changePercent),
@@ -220,7 +223,7 @@ export function ngxSnapshot(sheet: NgxSheetLike, viewer: Viewer) {
       d.currentDps != null && d.currentDpsYear != null
         ? { year: d.currentDpsYear, amount: num(d.currentDps), status: d.currentStatus, label: d.currentDps === 0 ? "Pas de dividende" : null }
         : null,
-    href: companyLink(sheet.page.ticker, "NGX"),
+    href: companyLink(sheet.page.ticker, market),
   };
   if (viewer.gated) {
     return { ...base, membersOnly: true as const, note: MEMBERS_ONLY_NOTE_FR };
@@ -242,7 +245,9 @@ export function ngxSnapshot(sheet: NgxSheetLike, viewer: Viewer) {
       dividendYieldPercent: num(pm.yieldPercent),
       roePercent: num(pm.roePercent),
       netMarginPercent: num(pm.netMarginPercent),
-      marketCapBnNgn: positive(pm.marketCapBn),
+      ...(market === "NGX"
+        ? { marketCapBnNgn: positive(pm.marketCapBn) }
+        : { marketCapBnGhs: positive(pm.marketCapBn) }),
     },
   };
 }
