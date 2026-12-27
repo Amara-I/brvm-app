@@ -98,6 +98,7 @@ export const charts = {
     changeNd: "Change N/D — fewer than 2 points in this window",
     mktCapValue: "{value} bn",
     mktCapValueNgn: "₦{value} bn",
+    mktCapValueCcy: "{symbol}{value} bn",
     high52: "52-week high",
     low52: "52-week low",
   },
