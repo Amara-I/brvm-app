@@ -14,7 +14,7 @@ import {
 import TickerAlertButton from "@/components/notifications/TickerAlertButton";
 import styles from "./PositionSizeCalculator.module.css";
 import MarketCurrencyPicker from "@/components/outils/MarketCurrencyPicker";
-import { MARKET_REGISTRY, type LiveMarketCode } from "@/lib/markets/registry";
+import { MARKET_REGISTRY, isPrimaryMarket, type LiveMarketCode } from "@/lib/markets/registry";
 
 export type PositionTickerOption = {
   ticker: string;
@@ -70,13 +70,13 @@ export default function PositionSizeCalculator({
 }) {
   const { t, format } = useI18n();
   const [market, setMarket] = useState<LiveMarketCode>(initialMarket);
-  const marketTickers = tickersByMarket?.[market] ?? (market === "BRVM" ? tickers : []);
+  const marketTickers = tickersByMarket?.[market] ?? (isPrimaryMarket(market) ? tickers : []);
   const currency = MARKET_REGISTRY[market].currency;
   const money = (n: number) => (currency.code === "XOF" ? format.fcfa(n) : format.money(n, currency.code));
   const withCurrency = (label: string) =>
     currency.code === "XOF" ? label : label.replace(/FCFA/g, currency.symbol);
   const sheetHref = (tk: string) =>
-    market === "BRVM"
+    isPrimaryMarket(market)
       ? "/actions/" + encodeURIComponent(tk)
       : MARKET_REGISTRY[market].routes.sheetPrefix + "/" + encodeURIComponent(tk);
 
@@ -338,7 +338,7 @@ export default function PositionSizeCalculator({
                 defaultTarget={stopValue}
                 defaultDirection="BELOW"
                 label={t("tools.position.alert")}
-                loginCallbackPath={`/outils/taille-position?ticker=${encodeURIComponent(ticker)}${market !== "BRVM" ? `&marche=${market.toLowerCase()}` : ""}`}
+                loginCallbackPath={`/outils/taille-position?ticker=${encodeURIComponent(ticker)}${!isPrimaryMarket(market) ? `&marche=${market.toLowerCase()}` : ""}`}
                 className={styles.btnGhost}
               />
             ) : null}
