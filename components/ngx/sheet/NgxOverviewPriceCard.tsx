@@ -12,6 +12,7 @@ import styles from "@/components/actions/CompanySheet.module.css";
 import { trackFeature } from "@/components/analytics/track-client";
 import { useMarketI18n } from "@/components/markets/useMarketI18n";
 import { MARKET_REGISTRY } from "@/lib/markets/registry";
+import { volumeText } from "@/lib/markets/secondary-display";
 import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import LockedTeaser from "@/components/entitlements/LockedTeaser";
 import { isLockedChartRange } from "@/lib/entitlements/chart-cap";
@@ -76,10 +77,10 @@ export default function NgxOverviewPriceCard({
       h: format.number(Math.max(open, close)),
       l: format.number(Math.min(open, close)),
       c: format.number(close),
-      vol: last.volume && last.volume > 0 ? format.number(last.volume) : nd,
+      vol: volumeText(market, last.volume, format.number, nd),
       var: `${v >= 0 ? "+" : "-"}${format.decimal(Math.abs(v), 2)}%`,
     };
-  }, [last, prev, format]);
+  }, [last, prev, format, market]);
   const up = !last || !prev ? true : last.value >= prev.value;
 
   const rangeWord = t(RANGES.find((r) => r.key === range)?.labelKey ?? "company.ranges.1A");
