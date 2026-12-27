@@ -14,6 +14,7 @@ import {
   marketRoutes,
   type LiveMarketCode,
 } from "@/lib/markets/registry";
+import { isSecondaryMarketCode, type SecondaryMarketCode } from "@/lib/markets/secondary-market";
 import { PORTFOLIO_TYPE_IDS } from "@/lib/portfolio-types/constants";
 import { brvmSnapshot, ngxSnapshot, ND, type BrvmSheetLike, type NgxSheetLike } from "./present";
 import {
@@ -81,7 +82,8 @@ export interface BourseBotDeps {
   searchCatalog(): Promise<SiteSearchDocument[]>;
   searchSite(documents: SiteSearchDocument[], query: string): SiteSearchDocument[];
   loadBrvmSheet(ticker: string): Promise<BrvmSheetLike | null>;
-  loadNgxSheet(ticker: string): Promise<NgxSheetLike | null>;
+  /** Fiche d'une place secondaire (NGX par défaut, GSE…). */
+  loadNgxSheet(ticker: string, market?: SecondaryMarketCode): Promise<NgxSheetLike | null>;
   marketOverview(exchange: LiveMarketCode): Promise<MarketOverviewRaw>;
   latestNews(opts: { ticker?: string; exchange?: LiveMarketCode; limit: number }): Promise<NewsRow[]>;
   /** Événements de dividende déjà filtrés par les droits du lecteur. */
@@ -95,7 +97,7 @@ export interface BourseBotDeps {
 
 /** Places interrogées par BourseBot (registre : fonctionnalité `boursebot`). */
 const BOT_MARKETS: readonly LiveMarketCode[] = liveMarketsWith("boursebot");
-/** Places ouvertes à BourseBot (registre `features.boursebot` ; GSE : phase 5.x). */
+/** Places ouvertes à BourseBot (registre `features.boursebot` : BRVM, NGX et GSE). */
 const BOT_MARKET_TUPLE = BOT_MARKETS as unknown as [LiveMarketCode, ...LiveMarketCode[]];
 const exchangeSchema = z.enum(BOT_MARKET_TUPLE);
 const tickerSchema = z
@@ -125,7 +127,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
 
   return {
     searchCompanies: tool({
-      description: "Recherche une société cotée (BRVM ou NGX) par nom ou ticker. Renvoie ticker, place et lien de fiche.",
+      description: "Recherche une société cotée (BRVM, NGX ou GSE) par nom ou ticker. Renvoie ticker, place et lien de fiche.",
       inputSchema: z.object({ query: z.string().trim().min(1).max(80) }),
       execute: async ({ query }) => {
         const docs = await safe(() => deps.searchCatalog(), [] as SiteSearchDocument[]);
@@ -143,7 +145,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
         "Fiche résumée d'une société (nom OU ticker accepté, ex. « Sonatel » ou « SNTS ») : cours, variation, séance, source, dernier dividende ; pour les membres aussi score /100, signal et ses indicateurs (raisons, RSI, moyennes mobiles, stade), ratios clés.",
       inputSchema: z.object({
         company: z.string().trim().min(1).max(80).describe("Nom ou ticker de la société"),
-        exchange: exchangeSchema.optional().describe("Place si connue (BRVM ou NGX)"),
+        exchange: exchangeSchema.optional().describe("Place si connue (BRVM, NGX ou GSE)"),
       }),
       execute: async ({ company, exchange }) => {
         const load = async (ticker: string, ex?: LiveMarketCode) => {
@@ -152,9 +154,9 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
             if (isPrimaryMarket(place)) {
               const sheet = await safe(() => deps.loadBrvmSheet(ticker), null);
               if (sheet) return brvmSnapshot(sheet, viewer);
-            } else {
-              const sheet = await safe(() => deps.loadNgxSheet(ticker), null);
-              if (sheet) return ngxSnapshot(sheet, viewer);
+            } else if (isSecondaryMarketCode(place)) {
+              const sheet = await safe(() => deps.loadNgxSheet(ticker, place), null);
+              if (sheet) return ngxSnapshot(sheet, viewer, place);
             }
           }
           return null;
@@ -266,9 +268,9 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
 
     screenStocks: tool({
       description:
-        "Screener OuestBourse (BRVM et/ou NGX) : filtre et classe les titres selon des critères (secteur, pays, rendement, capitalisation, perf. 1 an, variation du jour ; membres : score, signal, PER, PBR, ROE, type de portefeuille Croissance / Rente / Trading / Croissance Max). Renvoie la liste classée avec chiffres, séance et lien de fiche. À utiliser pour toute question « quels titres… », « donne-moi une sélection », « selon le screener ».",
+        "Screener OuestBourse (BRVM, NGX et/ou GSE) : filtre et classe les titres selon des critères (secteur, pays, rendement, capitalisation, perf. 1 an, variation du jour ; membres : score, signal, PER, PBR, ROE, type de portefeuille Croissance / Rente / Trading / Croissance Max). Renvoie la liste classée avec chiffres, séance et lien de fiche. À utiliser pour toute question « quels titres… », « donne-moi une sélection », « selon le screener ».",
       inputSchema: z.object({
-        exchange: z.enum([...BOT_MARKET_TUPLE, "ALL"]).default(PRIMARY_MARKET_CODE).describe("Place ; ALL = BRVM + NGX"),
+        exchange: z.enum([...BOT_MARKET_TUPLE, "ALL"]).default(PRIMARY_MARKET_CODE).describe("Place ; ALL = BRVM + NGX + GSE"),
         sector: z.string().trim().max(60).optional().describe("Secteur (texte partiel, ex. banque, télécom, agriculture, Financial Services)"),
         country: z.string().trim().max(40).optional().describe("Pays BRVM (ex. Côte d'Ivoire, Sénégal)"),
         minYield: z.number().min(0).max(100).optional().describe("Rendement du dividende minimum, en %"),
@@ -360,7 +362,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
 
     compareCompanies: tool({
       description:
-        "Compare 2 à 5 sociétés (noms ou tickers, BRVM ou NGX) côte à côte : cours, variation, perf. 1 an, capitalisation, rendement ; membres : score, signal, PER, PBR, ROE.",
+        "Compare 2 à 5 sociétés (noms ou tickers, BRVM, NGX ou GSE) côte à côte : cours, variation, perf. 1 an, capitalisation, rendement ; membres : score, signal, PER, PBR, ROE.",
       inputSchema: z.object({
         companies: z.array(z.string().trim().min(1).max(80)).min(2).max(5),
       }),
@@ -408,7 +410,7 @@ export function createBourseBotTools(ctx: { viewer: Viewer; locale: Locale; toda
     }),
 
     lexicon: tool({
-      description: "Cherche un terme dans le lexique Éducation (106 termes) : définition et lien. Pour expliquer un signal, un ratio ou un indicateur.",
+      description: "Cherche un terme dans le lexique Éducation (plus de 100 termes, dont la Bourse du Ghana) : définition et lien. Pour expliquer un signal, un ratio ou un indicateur.",
       inputSchema: z.object({ query: z.string().trim().min(1).max(80) }),
       execute: async ({ query }) => {
         const hits = deps.lexicon(query, locale).slice(0, 3);

@@ -135,9 +135,9 @@ describe("GSE live (phase 2.1)", () => {
     expect(gse.indices.headlineCode).toBe("GSE_CI");
   });
 
-  it("ouvre les écrans de la NGX et les modules de compte (portefeuille, alertes, export : phase 5.1)", () => {
+  it("ouvre les écrans de la NGX, les modules de compte (5.1) et BourseBot (5.2)", () => {
     expect(LIVE_MARKET_CODES).toContain("GSE");
-    const open = ["overview", "indices", "screener", "listedCompanies", "dividends", "companySheet", "scores", "signals", "valuation", "charts", "portfolio", "watchlist", "alerts", "news", "documents", "excelExport"] as const;
+    const open = ["overview", "indices", "screener", "listedCompanies", "dividends", "companySheet", "scores", "signals", "valuation", "charts", "portfolio", "watchlist", "alerts", "boursebot", "news", "documents", "excelExport"] as const;
     for (const f of FEATURES) {
       const expected = (open as readonly string[]).includes(f);
       expect(marketSupports("GSE", f), f).toBe(expected);
@@ -200,7 +200,7 @@ describe("helpers", () => {
   });
 
   it("liveMarketsWith suit les drapeaux", () => {
-    expect(liveMarketsWith("boursebot")).toEqual(["BRVM", "NGX"]);
+    expect(liveMarketsWith("boursebot")).toEqual(["BRVM", "NGX", "GSE"]);
     expect(liveMarketsWith("intradayQuotes")).toEqual(["BRVM", "NGX"]);
     expect(liveMarketsWith("alerts")).toEqual(["BRVM", "NGX", "GSE"]);
     expect(liveMarketsWith("portfolio")).toEqual(["BRVM", "NGX", "GSE"]);
