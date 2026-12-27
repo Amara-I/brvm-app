@@ -13,6 +13,8 @@ import {
 } from "@/lib/calc/position-size";
 import TickerAlertButton from "@/components/notifications/TickerAlertButton";
 import styles from "./PositionSizeCalculator.module.css";
+import MarketCurrencyPicker from "@/components/outils/MarketCurrencyPicker";
+import { MARKET_REGISTRY, type LiveMarketCode } from "@/lib/markets/registry";
 
 export type PositionTickerOption = {
   ticker: string;
@@ -50,23 +52,41 @@ function emptyIfZero(n: number): string {
 
 export default function PositionSizeCalculator({
   tickers,
+  tickersByMarket,
+  markets = ["BRVM"],
+  initialMarket = "BRVM",
   isAuthenticated,
   initialTicker,
   loadExample,
 }: {
   tickers: PositionTickerOption[];
+  /** Titres par place (BRVM, NGX, GSE). Absent : BRVM seule, comportement historique. */
+  tickersByMarket?: Partial<Record<LiveMarketCode, PositionTickerOption[]>>;
+  markets?: readonly LiveMarketCode[];
+  initialMarket?: LiveMarketCode;
   isAuthenticated: boolean;
   initialTicker?: string;
   loadExample?: boolean;
 }) {
   const { t, format } = useI18n();
+  const [market, setMarket] = useState<LiveMarketCode>(initialMarket);
+  const marketTickers = tickersByMarket?.[market] ?? (market === "BRVM" ? tickers : []);
+  const currency = MARKET_REGISTRY[market].currency;
+  const money = (n: number) => (currency.code === "XOF" ? format.fcfa(n) : format.money(n, currency.code));
+  const withCurrency = (label: string) =>
+    currency.code === "XOF" ? label : label.replace(/FCFA/g, currency.symbol);
+  const sheetHref = (tk: string) =>
+    market === "BRVM"
+      ? "/actions/" + encodeURIComponent(tk)
+      : MARKET_REGISTRY[market].routes.sheetPrefix + "/" + encodeURIComponent(tk);
+
   const resolvedInitial = useMemo(() => {
     const fromQuery = initialTicker?.toUpperCase() ?? "";
-    if (fromQuery && tickers.some((t) => t.ticker === fromQuery)) return fromQuery;
+    if (fromQuery && marketTickers.some((t) => t.ticker === fromQuery)) return fromQuery;
     return "";
-  }, [initialTicker, tickers]);
+  }, [initialTicker, marketTickers]);
 
-  const initialQuote = tickers.find((t) => t.ticker === resolvedInitial);
+  const initialQuote = marketTickers.find((t) => t.ticker === resolvedInitial);
 
   const [ticker, setTicker] = useState(resolvedInitial);
   const [capital, setCapital] = useState(loadExample ? String(SOGB_STYLE_EXAMPLE.capital) : "1000000");
@@ -80,7 +100,7 @@ export default function PositionSizeCalculator({
     loadExample ? "example" : initialQuote?.lastPrice ? "live" : "manual"
   );
 
-  const selected = tickers.find((t) => t.ticker === ticker);
+  const selected = marketTickers.find((t) => t.ticker === ticker);
 
   const result: PositionSizeResult = useMemo(
     () =>
@@ -99,7 +119,7 @@ export default function PositionSizeCalculator({
       setPriceSource("manual");
       return;
     }
-    const quote = tickers.find((t) => t.ticker === next);
+    const quote = marketTickers.find((t) => t.ticker === next);
     if (quote?.lastPrice != null && quote.lastPrice > 0) {
       setEntry(String(quote.lastPrice));
       setPriceSource("live");
@@ -119,7 +139,7 @@ export default function PositionSizeCalculator({
   }
 
   function tryMyNumbers() {
-    const quote = selected ?? tickers.find((t) => t.ticker === SOGB_STYLE_EXAMPLE.ticker);
+    const quote = selected ?? marketTickers.find((t) => t.ticker === SOGB_STYLE_EXAMPLE.ticker);
     setCapital("1000000");
     setRisk("5");
     setStop("");
@@ -134,6 +154,14 @@ export default function PositionSizeCalculator({
   }
 
   const stopValue = parseAmount(stop);
+
+  function changeMarket(next: LiveMarketCode) {
+    setMarket(next);
+    setTicker("");
+    setEntry("");
+    setStop("");
+    setPriceSource("manual");
+  }
 
   return (
     <div className={styles.wrap} data-align-left>
@@ -156,6 +184,15 @@ export default function PositionSizeCalculator({
         </div>
       </aside>
 
+      {markets.length > 1 ? (
+        <MarketCurrencyPicker
+          markets={markets}
+          value={market}
+          onChange={changeMarket}
+          label={t("tools.marketPicker")}
+        />
+      ) : null}
+
       <div className={styles.grid}>
         <form className={styles.form} onSubmit={(e) => e.preventDefault()} aria-label={t("tools.position.formAria")}>
           <h2 style={{ ...SECTION_TITLE, textAlign: "left", marginBottom: 14 }}>{t("tools.position.parameters")}</h2>
@@ -170,7 +207,7 @@ export default function PositionSizeCalculator({
               aria-label={t("tools.position.tickerAria")}
             >
               <option value="">{t("tools.position.manual")}</option>
-              {tickers.map((option) => (
+              {marketTickers.map((option) => (
                 <option key={option.ticker} value={option.ticker}>
                   {option.ticker} — {option.name}
                 </option>
@@ -180,7 +217,7 @@ export default function PositionSizeCalculator({
           {selected ? (
             <p className={styles.priceMeta}>
               {selected.lastPrice != null
-                ? t("tools.position.livePrice", { price: format.fcfa(selected.lastPrice) })
+                ? t("tools.position.livePrice", { price: money(selected.lastPrice) })
                 : t("tools.position.liveNd")}
             </p>
           ) : null}
@@ -189,7 +226,7 @@ export default function PositionSizeCalculator({
           ) : null}
 
           <label className={styles.label}>
-            {t("tools.position.capital")}
+            {withCurrency(t("tools.position.capital"))}
             <input
               className={styles.input}
               inputMode="decimal"
@@ -210,7 +247,7 @@ export default function PositionSizeCalculator({
           <p className={styles.hint}>{t("tools.position.riskHint")}</p>
 
           <label className={styles.label}>
-            {t("tools.position.entry")}
+            {withCurrency(t("tools.position.entry"))}
             <input
               className={styles.input}
               inputMode="decimal"
@@ -223,7 +260,7 @@ export default function PositionSizeCalculator({
           </label>
 
           <label className={styles.label}>
-            {t("tools.position.stop")}
+            {withCurrency(t("tools.position.stop"))}
             <input
               className={styles.input}
               inputMode="decimal"
@@ -239,7 +276,7 @@ export default function PositionSizeCalculator({
 
           {!result.ok ? (
             <p className={styles.error} role="alert">
-              {positionError(result.code, t)}
+              {withCurrency(positionError(result.code, t))}
             </p>
           ) : (
             <>
@@ -252,15 +289,15 @@ export default function PositionSizeCalculator({
                 </div>
                 <div className={styles.kpi}>
                   <span className={styles.kpiLabel}>{t("tools.position.invested")}</span>
-                  <span className={styles.kpiValue}>{format.fcfa(result.invested)}</span>
+                  <span className={styles.kpiValue}>{money(result.invested)}</span>
                 </div>
                 <div className={styles.kpi}>
                   <span className={styles.kpiLabel}>{t("tools.position.riskBudget")}</span>
-                  <span className={styles.kpiValue}>{format.fcfa(result.riskBudget)}</span>
+                  <span className={styles.kpiValue}>{money(result.riskBudget)}</span>
                 </div>
                 <div className={styles.kpi}>
                   <span className={styles.kpiLabel}>{t("tools.position.lossAtStop")}</span>
-                  <span className={styles.kpiValue}>{format.fcfa(result.maxLossAtStop)}</span>
+                  <span className={styles.kpiValue}>{money(result.maxLossAtStop)}</span>
                 </div>
                 <div className={styles.kpi}>
                   <span className={styles.kpiLabel}>{t("tools.position.capitalPct")}</span>
@@ -270,14 +307,14 @@ export default function PositionSizeCalculator({
                 </div>
                 <div className={styles.kpi}>
                   <span className={styles.kpiLabel}>{t("tools.position.riskPerShare")}</span>
-                  <span className={styles.kpiValue}>{format.fcfa(result.riskPerShare)}</span>
+                  <span className={styles.kpiValue}>{money(result.riskPerShare)}</span>
                 </div>
               </div>
               {result.roundingExceedsBudget ? (
                 <p className={styles.note}>
                   {t("tools.position.rounding", {
                     shares: format.integer(result.shares),
-                    budget: format.fcfa(result.riskBudget),
+                    budget: money(result.riskBudget),
                     raw: format.number(result.sharesRaw, { maximumFractionDigits: 2 }),
                   })}
                 </p>
@@ -296,16 +333,17 @@ export default function PositionSizeCalculator({
               <TickerAlertButton
                 isAuthenticated={isAuthenticated}
                 ticker={ticker}
+                market={market}
                 lastClose={parseAmount(entry) || selected?.lastPrice || null}
                 defaultTarget={stopValue}
                 defaultDirection="BELOW"
                 label={t("tools.position.alert")}
-                loginCallbackPath={`/outils/taille-position?ticker=${encodeURIComponent(ticker)}`}
+                loginCallbackPath={`/outils/taille-position?ticker=${encodeURIComponent(ticker)}${market !== "BRVM" ? `&marche=${market.toLowerCase()}` : ""}`}
                 className={styles.btnGhost}
               />
             ) : null}
             {ticker ? (
-              <Link href={`/actions/${ticker}`} className={styles.btnLink}>
+              <Link href={sheetHref(ticker)} className={styles.btnLink}>
                 {t("tools.position.sheet", { ticker })}
               </Link>
             ) : null}

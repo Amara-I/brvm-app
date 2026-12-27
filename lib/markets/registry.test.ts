@@ -115,10 +115,10 @@ describe("registre des places : valeurs BRVM / NGX inchangées", () => {
     expect(m.routes.sheetPrefix).toBe("/marches/ngx/actions");
     expect(m.indices.headlineCode).toBe("NGX_ASI");
     expect(m.dataSources.documentHosts).toEqual(["doclib.ngxgroup.com", "www.mtn.ng"]);
-    // NGX : pas de composition d'indice stockée, pas de calendrier d'événements, pas de simulation.
+    // NGX : pas de composition d'indice stockée, pas de calendrier d'événements ; simulation ouverte à toutes les places.
     expect(m.features.indexComposition).toBe(false);
     expect(m.features.events).toBe(false);
-    expect(m.features.simulation).toBe(false);
+    expect(m.features.simulation).toBe(true);
   });
 });
 
@@ -137,7 +137,7 @@ describe("GSE live (phase 2.1)", () => {
 
   it("ouvre les écrans de la NGX, les modules de compte (5.1) et BourseBot (5.2)", () => {
     expect(LIVE_MARKET_CODES).toContain("GSE");
-    const open = ["overview", "indices", "screener", "listedCompanies", "dividends", "companySheet", "scores", "signals", "valuation", "charts", "portfolio", "watchlist", "alerts", "boursebot", "news", "documents", "excelExport"] as const;
+    const open = ["overview", "indices", "screener", "listedCompanies", "dividends", "companySheet", "scores", "signals", "valuation", "charts", "portfolio", "watchlist", "alerts", "boursebot", "news", "documents", "excelExport", "simulation"] as const;
     for (const f of FEATURES) {
       const expected = (open as readonly string[]).includes(f);
       expect(marketSupports("GSE", f), f).toBe(expected);
@@ -206,6 +206,6 @@ describe("helpers", () => {
     expect(liveMarketsWith("portfolio")).toEqual(["BRVM", "NGX", "GSE"]);
     expect(liveMarketsWith("excelExport")).toEqual(["BRVM", "NGX", "GSE"]);
     expect(liveMarketsWith("indexComposition")).toEqual(["BRVM"]);
-    expect(liveMarketsWith("simulation")).toEqual(["BRVM"]);
+    expect(liveMarketsWith("simulation")).toEqual(["BRVM", "NGX", "GSE"]);
   });
 });
