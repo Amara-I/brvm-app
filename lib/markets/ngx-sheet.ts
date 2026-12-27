@@ -2,6 +2,7 @@
 // documents, pairs du secteur) et délègue tous les calculs à lib/ngx/sheet-model.ts.
 // Lecture seule. Une table vide donne des sections vides, jamais des chiffres inventés.
 
+import { displayIsin } from "@/lib/markets/display-isin";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { marketCachedLoader } from "@/lib/cache/market-cache";
@@ -149,7 +150,7 @@ async function loadNgxUniverseUncached(market: SecondaryMarketCode): Promise<Ngx
       sectorSlug: c.sector.slug,
       sectorName: c.sector.name,
       board: boardOf(c.profileMeta),
-      isin: c.isin,
+      isin: displayIsin(c.isin, c.profileMeta),
       description: c.description,
       listedSince: isoDay(c.listedSince),
       profileMeta: c.profileMeta,
