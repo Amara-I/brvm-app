@@ -10,6 +10,7 @@
 // synchronisation" par société, prévu pour l'étape 8).
 // ═══════════════════════════════════════════════════════════════════════════
 
+import { displayIsin } from "@/lib/markets/display-isin";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { apiSuccess, apiNotFound, apiValidationError, privateCacheHeaders } from "@/lib/api/response";
@@ -125,7 +126,7 @@ export async function GET(request: NextRequest, { params }: { params: { ticker: 
         name: company.name,
         exchange: company.exchange,
         currency: company.currency,
-        isin: company.isin,
+        isin: displayIsin(company.isin, company.profileMeta),
         color: company.color,
         logoUrl: company.logoUrl,
         description: company.description,
