@@ -3,6 +3,7 @@
 // Workbench graphique OuestBourse — /graphes.
 
 import { type LiveMarketCode, coerceLiveMarket, isPrimaryMarket, marketSupports } from "@/lib/markets/registry";
+import { secondaryMarketCapText } from "@/lib/markets/secondary-display";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -1141,7 +1142,7 @@ export default function ChartWorkbench({
                 label={t("charts.metrics.marketCap")}
                 value={
                   payload?.ngx?.mktCapBn != null && payload.ngx.mktCapBn > 0
-                    ? t("charts.metrics.mktCapValueNgn", { value: format.number(payload.ngx.mktCapBn, { maximumFractionDigits: 1 }) })
+                    ? secondaryMarketCapText(activeExchange, format.number(payload.ngx.mktCapBn, { maximumFractionDigits: 1 }), t)
                     : "N/D"
                 }
               />
