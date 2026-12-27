@@ -41,7 +41,9 @@ export function buildNgxListedCompanies(
     const category = ngxSectorGroup(company.ticker, company.sectorSlug || company.sectorName, market);
     return {
       ticker: company.ticker,
-      name: ngxCompanyDisplayName(company.ticker, company.name),
+      // L'annuaire des noms officiels est celui de la NGX : appliqué par ticker seul, il renommait
+      // le TOTAL de la GSE (TotalEnergies Ghana) en « TOTALENERGIES MARKETING NIGERIA PLC ».
+      name: market === "NGX" ? ngxCompanyDisplayName(company.ticker, company.name) : company.name,
       sectorSlug: company.sectorSlug,
       sectorName: company.sectorName,
       category,
