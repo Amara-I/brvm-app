@@ -82,8 +82,11 @@ export function loosePercent(n: number, locale: Locale, format: FormatApi): stri
   return format.percent(n, digits, true);
 }
 
-export function legendVolume(vol: number | null | undefined, format: FormatApi): string {
-  return vol && vol > 0 ? ` Vol ${format.number(vol)}` : " Vol N/D";
+export function legendVolume(vol: number | null | undefined, format: FormatApi, zeroVolumeKnown = false): string {
+  if (vol && vol > 0) return ` Vol ${format.number(vol)}`;
+  // GSE : 0 = séance sans échange (donnée connue), pas un volume inconnu.
+  if (vol === 0 && zeroVolumeKnown) return ` Vol ${format.number(0)}`;
+  return " Vol N/D";
 }
 
 /** Cours affiché : entier pour la BRVM (0 décimale), `decimals` décimales pour la NGX. */
@@ -100,10 +103,11 @@ export function ohlcLegend(
   vol: number | null | undefined,
   locale: Locale,
   format: FormatApi,
-  decimals = 0
+  decimals = 0,
+  zeroVolumeKnown = false
 ): string {
   const p = (n: number) => priceText(n, format, decimals);
-  return `O ${p(open)} H ${p(high)} L ${p(low)} C ${p(close)} ${legendPercent(chg, locale, format)}${legendVolume(vol, format)}`;
+  return `O ${p(open)} H ${p(high)} L ${p(low)} C ${p(close)} ${legendPercent(chg, locale, format)}${legendVolume(vol, format, zeroVolumeKnown)}`;
 }
 
 export function windowChangePercent(
