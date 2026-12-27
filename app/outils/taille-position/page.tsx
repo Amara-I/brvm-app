@@ -7,7 +7,7 @@ import { getCompaniesFullDataset } from "@/lib/api/companies-full-dataset";
 import { getCurrentUserId } from "@/lib/auth/get-current-user";
 import { latestPositivePrice } from "@/lib/calc/position-size";
 import { getI18n } from "@/lib/i18n/get-i18n";
-import { LIVE_MARKET_CODES, type LiveMarketCode } from "@/lib/markets/registry";
+import { LIVE_MARKET_CODES, secondaryLiveMarketCodes, type LiveMarketCode } from "@/lib/markets/registry";
 import { loadNgxOverview } from "@/lib/markets/ngx-browse";
 import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
 
@@ -27,7 +27,7 @@ export default async function PositionSizePage({
   searchParams?: { ticker?: string; example?: string; marche?: string };
 }) {
   const { t, locale } = getI18n();
-  const secondary = LIVE_MARKET_CODES.filter((c): c is SecondaryMarketCode => c !== "BRVM");
+  const secondary = secondaryLiveMarketCodes() as SecondaryMarketCode[];
   const [dataset, userId, ...secondaryOverviews] = await Promise.all([
     getCompaniesFullDataset(),
     getCurrentUserId().catch(() => null),
