@@ -293,6 +293,12 @@ export const ngx = {
     etf: "ETF",
   },
   sheet: {
+    foreignAccounts: {
+      title: "Accounts published in another currency",
+      lead: "This company publishes its accounts in {currency}: the amounts below are in that currency, as published. The P/E, P/B, EPS and equity used for the multiples are converted into cedis at the indicative rate of {rate} GH₵ / {currency} ({date}).",
+      leadNoRate: "This company publishes its accounts in {currency}: the amounts below are in that currency, as published. No conversion rate into cedis is recorded: multiples based on the share price (P/E, P/B) stay N/A.",
+      tabNote: "Accounts published in {currency}: amounts in this tab are converted into cedis at the indicative rate of {rate} GH₵ / {currency} ({date}), so they stay comparable with the GH₵ share price.",
+    },
     usdAccounts: {
       title: "Accounts reported in US dollars",
       lead: "This company reports in US dollars: amounts below are in US$ bn, as published. P/E, P/B, EPS and the equity used for multiples are converted to naira at the official CBN rate of ₦{rate} / US$ ({date}).",

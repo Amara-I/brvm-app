@@ -7,7 +7,7 @@ import type { PricePoint } from "@/lib/ngx/price-stats";
 import { computeCompanyMetrics, type CompanyInput, type CompanyMetrics, type NgxSheetModel } from "@/lib/ngx/sheet-model";
 import { cleanNgxName, ngxSectorGroup } from "@/lib/ngx/sectors";
 import { returnOnEquityPercent } from "@/lib/ngx/valuation";
-import { ngnPerReportingUnit, parseNgxProfileMeta, type NgxFinancialYear } from "@/lib/ngx/fundamentals";
+import { listingInCedis, quotePerReportingUnit, parseNgxProfileMeta, type NgxFinancialYear } from "@/lib/ngx/fundamentals";
 import type { AnnualRatioPoint } from "./ratio-history";
 import { MARKET_REGISTRY } from "@/lib/markets/registry";
 import type { SecondaryMarketCode } from "@/lib/markets/secondary-market";
@@ -106,8 +106,9 @@ export function ngxFundamentalInput(args: NgxFundamentalArgs): BrvmFundamentalIn
   const years = model.performance.years;
   // Comptes publiés en USD : montants ramenés en ₦ au taux CBN enregistré (même base que le cours) ; sans taux, N/D.
   // Montants d'un exercice : taux CBN de clôture DE cet exercice (jamais le taux du jour appliqué à un ancien exercice).
-  const toNgn = ngnPerReportingUnit(parseNgxProfileMeta(company.profileMeta));
+  const toNgn = quotePerReportingUnit(parseNgxProfileMeta(company.profileMeta), args.market ?? company.exchange);
   const rateOf = (y: NgxFinancialYear): number | null => {
+    if (listingInCedis(args.market ?? company.exchange)) return toNgn;
     if ((y.currency ?? "NGN") !== "USD") return toNgn;
     return finite(y.ngnPerUsd) && y.ngnPerUsd > 0 ? y.ngnPerUsd : null;
   };

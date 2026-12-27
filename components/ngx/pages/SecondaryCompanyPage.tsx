@@ -230,7 +230,18 @@ export default async function SecondaryCompanyPage({ market, ticker }: { market:
                 yearPrices={yearPrices}
                 market={market}
                 amountsNote={
-                  model.presentation.reportingCurrency?.ngnPerUsd != null
+                  model.presentation.reportingCurrency?.listing === "GHS" && model.presentation.reportingCurrency.quotePerUnit != null
+                    ? t("ngx.sheet.foreignAccounts.tabNote", {
+                        currency:
+                          model.presentation.reportingCurrency.currency === "CAD"
+                            ? "CA$"
+                            : model.presentation.reportingCurrency.currency === "GBP"
+                              ? "£"
+                              : "US$",
+                        rate: format.decimal(model.presentation.reportingCurrency.quotePerUnit, 2),
+                        date: model.presentation.reportingCurrency.asOf ?? "N/D",
+                      })
+                    : model.presentation.reportingCurrency?.ngnPerUsd != null
                     ? t("ngx.sheet.usdAccounts.tabNote", {
                         rate: format.decimal(model.presentation.reportingCurrency.ngnPerUsd, 2),
                         date: model.presentation.reportingCurrency.asOf ?? "N/D",

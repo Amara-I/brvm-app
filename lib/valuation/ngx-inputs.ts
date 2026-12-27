@@ -3,7 +3,7 @@
 // de la fiche (impliedEps / impliedBvps) : le nombre de Graham se compare au cours actuel, il doit donc
 // être sur la même base (les attributions gratuites passées sont ainsi neutralisées).
 import { usablePbr, usablePer } from "@/lib/fundamental/valuation-methods";
-import { buildFinancialYears, ngnPerReportingUnit, parseNgxProfileMeta } from "@/lib/ngx/fundamentals";
+import { buildFinancialYears, quotePerReportingUnit, parseNgxProfileMeta } from "@/lib/ngx/fundamentals";
 import type { CompanyInput, CompanyMetrics } from "@/lib/ngx/sheet-model";
 import { valuationGroupFor } from "./classify";
 import { median, type KSample } from "./graham";
@@ -38,7 +38,7 @@ function buildOne(c: CompanyInput, m: CompanyMetrics, exchange: string, asOfYear
   const meta = parseNgxProfileMeta(c.profileMeta);
   const years = buildFinancialYears(c.ratios, meta);
   const shares = meta.sharesOutstanding?.value ?? null;
-  const toNgn = ngnPerReportingUnit(meta);
+  const toNgn = quotePerReportingUnit(meta, exchange);
   const price = finite(c.close) && c.close > 0 ? c.close : null;
 
   const epsHistory: YearValue[] =

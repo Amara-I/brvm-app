@@ -293,6 +293,12 @@ export const ngx = {
     etf: "ETF",
   },
   sheet: {
+    foreignAccounts: {
+      title: "Comptes publiés dans une autre devise",
+      lead: "Cette société publie ses comptes en {currency} : les montants ci-dessous sont dans cette devise, tels que publiés. Le PER, le PBR, le BPA et les capitaux propres utilisés pour les multiples sont convertis en cedis au taux indicatif de {rate} GH₵ / {currency} ({date}).",
+      leadNoRate: "Cette société publie ses comptes en {currency} : les montants ci-dessous sont dans cette devise, tels que publiés. Aucun taux de conversion en cedis n’est enregistré : les multiples rapportés au cours (PER, PBR) restent N/D.",
+      tabNote: "Comptes publiés en {currency} : les montants de cet onglet sont convertis en cedis au taux indicatif de {rate} GH₵ / {currency} ({date}), pour rester comparables au cours en GH₵.",
+    },
     usdAccounts: {
       title: "Comptes publiés en dollars US",
       lead: "Cette société publie ses comptes en dollars US : les montants ci-dessous sont en Md US$, tels que publiés. Le PER, le PBR, le BPA et les capitaux propres utilisés pour les multiples sont convertis en nairas au taux officiel CBN de {rate} ₦ / US$ ({date}).",
