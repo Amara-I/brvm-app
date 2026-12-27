@@ -5,7 +5,8 @@ import { parseNgxOutlook, type NgxOutlookSynthesis } from "./outlook";
 import { concludeAllPolicies, type PolicyConclusion, type PolicyFacts } from "./policy";
 import {
   buildFinancialYears,
-  ngnPerReportingUnit,
+  listingInCedis,
+  quotePerReportingUnit,
   parseNgxProfileMeta,
   type NgxFinancialYear,
   type NgxProfileFundamentals,
@@ -221,7 +222,15 @@ export interface NgxSheetModel {
      * Comptes publiés en dollars (ETI, AIRTELAFRI) : les années de `performance.years` sont en US$ ; les multiples
      * (PER, PBR, BPA, capitaux propres de `price.metrics`) sont convertis en ₦ à ce taux CBN. null = comptes en ₦.
      */
-    reportingCurrency: { currency: "USD"; ngnPerUsd: number | null; asOf: string | null; sourceUrl: string | null } | null;
+    reportingCurrency: {
+      currency: "USD" | "CAD" | "GBP";
+      ngnPerUsd: number | null;
+      asOf: string | null;
+      sourceUrl: string | null;
+      /** GSE : devise de cotation GH₵ et taux GH₵ par unité de la devise des comptes (null = pas de taux, multiples N/D). */
+      listing?: "GHS";
+      quotePerUnit?: number | null;
+    } | null;
   };
   performance: {
     years: NgxFinancialYear[];
@@ -335,7 +344,7 @@ export function computeCompanyMetrics(company: CompanyInput, today?: string): Co
   const cap = marketCapBn(price, shares);
   // Comptes publiés en USD (ETI, AIRTELAFRI) : montants convertis en ₦ au taux CBN enregistré pour les
   // multiples rapportés au cours ; sans taux, ces multiples restent N/D (jamais un dollar lu comme un naira).
-  const toNgn = ngnPerReportingUnit(meta);
+  const toNgn = quotePerReportingUnit(meta, company.exchange);
   const conv = (v: number | null | undefined): number | null => (v == null || toNgn == null ? null : v * toNgn);
   const epsLatest = latestWith(years, (y) => y.epsNgn);
   const netLatestRaw = latestWith(years, (y) => y.netIncomeBn);
@@ -617,9 +626,20 @@ export function buildNgxSheet(rawInput: SheetInput): NgxSheetModel {
       rankedCount: ranked.length,
       profile: meta.profile,
       reportingCurrency:
-        meta.reportingCurrency === "USD"
-          ? { currency: "USD", ngnPerUsd: meta.fx?.ngnPerUsd ?? null, asOf: meta.fx?.asOf ?? null, sourceUrl: meta.fx?.sourceUrl ?? null }
-          : null,
+        listingInCedis(company.exchange)
+          ? meta.reportingCurrency === "USD" || meta.reportingCurrency === "CAD" || meta.reportingCurrency === "GBP"
+            ? {
+                currency: meta.reportingCurrency,
+                ngnPerUsd: null,
+                asOf: meta.quoteFx?.asOf ?? null,
+                sourceUrl: meta.quoteFx?.sourceUrl ?? null,
+                listing: "GHS",
+                quotePerUnit: meta.quoteFx?.quotePerUnit ?? null,
+              }
+            : null
+          : meta.reportingCurrency === "USD"
+            ? { currency: "USD", ngnPerUsd: meta.fx?.ngnPerUsd ?? null, asOf: meta.fx?.asOf ?? null, sourceUrl: meta.fx?.sourceUrl ?? null }
+            : null,
     },
     performance: {
       years,

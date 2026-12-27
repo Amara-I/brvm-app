@@ -70,7 +70,7 @@ export default function NgxSheetView({
         <Presentation model={model} t={t} format={format} na={na} ngn={ngn} bn={bn} day={day} />
       </Section>
       {model.presentation.reportingCurrency ? (
-        <Section id="usd-accounts" title={t("ngx.sheet.usdAccounts.title")}>
+        <Section id="usd-accounts" title={model.presentation.reportingCurrency?.listing === "GHS" ? t("ngx.sheet.foreignAccounts.title") : t("ngx.sheet.usdAccounts.title")}>
           <UsdAccounts model={model} t={t} format={format} na={na} day={day} />
         </Section>
       ) : null}
@@ -104,16 +104,23 @@ function UsdAccounts({
 }) {
   const rc = model.presentation.reportingCurrency;
   if (!rc) return null;
-  const unit = t("ngx.sheet.usdAccounts.unit");
+  const ghs = rc.listing === "GHS";
+  const code = rc.currency === "CAD" ? "CA$" : rc.currency === "GBP" ? "£" : "US$";
+  const unit = ghs ? `${t("ngx.sheet.unitBn")} ${code}` : t("ngx.sheet.usdAccounts.unit");
   const usd = (v: number | null | undefined) =>
     v == null ? na : `${format.decimal(v, Math.abs(v) >= 100 ? 0 : 2)} ${unit}`;
+  const lead = ghs
+    ? rc.quotePerUnit != null
+      ? t("ngx.sheet.foreignAccounts.lead", { currency: code, rate: format.decimal(rc.quotePerUnit, 2), date: day(rc.asOf) })
+      : t("ngx.sheet.foreignAccounts.leadNoRate", { currency: code })
+    : rc.ngnPerUsd != null
+      ? t("ngx.sheet.usdAccounts.lead", { rate: format.decimal(rc.ngnPerUsd, 2), date: day(rc.asOf) })
+      : t("ngx.sheet.usdAccounts.leadNoRate");
   const years = [...model.performance.years].reverse();
   return (
     <>
       <p className={styles.note} data-testid="ngx-usd-accounts">
-        {rc.ngnPerUsd != null
-          ? t("ngx.sheet.usdAccounts.lead", { rate: format.decimal(rc.ngnPerUsd, 2), date: day(rc.asOf) })
-          : t("ngx.sheet.usdAccounts.leadNoRate")}
+        {lead}
         {rc.sourceUrl ? (
           <>
             {" "}
@@ -146,7 +153,7 @@ function UsdAccounts({
                   <td>{usd(y.operatingIncomeBn)}</td>
                   <td>{usd(y.netIncomeBn)}</td>
                   <td>{usd(y.fcfBn)}</td>
-                  <td>{y.epsNgn == null ? na : `${format.decimal(y.epsNgn, 4)} US$`}</td>
+                  <td>{y.epsNgn == null ? na : `${format.decimal(y.epsNgn, 4)} ${ghs ? code : "US$"}`}</td>
                 </tr>
               ))}
             </tbody>

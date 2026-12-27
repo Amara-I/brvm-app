@@ -1,3 +1,4 @@
+import { MARKET_REGISTRY, type LiveMarketCode } from "@/lib/markets/registry";
 // Lecture défensive des fondamentaux NGX stockés sans migration :
 //  - chiffre d'affaires / résultat d'exploitation / résultat net : table financial_ratios
 //    (colonnes revenue, operatingIncome, netIncome). Pour une société NGX, l'unité est le
@@ -26,6 +27,11 @@ export interface NgxProfileFundamentals {
   reportingCurrency?: NgxReportingCurrency;
   /** Taux officiel CBN (₦ par US$) servant aux multiples actuels d'une société publiant en USD. */
   fx?: { ngnPerUsd: number; asOf: string | null; sourceUrl: string | null } | null;
+  /**
+   * GSE : taux (GH₵ par unité de la devise des comptes) servant aux multiples rapportés au cours en GH₵,
+   * quand les comptes ne sont pas publiés en cedis (USD, CAD, GBP). Absent = multiples N/D.
+   */
+  quoteFx?: { quotePerUnit: number; asOf: string | null; sourceUrl: string | null } | null;
   profile: {
     website: string | null;
     headOffice: string | null;
@@ -58,7 +64,7 @@ export interface NgxYearExtras {
   netIncomeBn?: number | null;
 }
 
-export type NgxReportingCurrency = "NGN" | "USD";
+export type NgxReportingCurrency = "NGN" | "USD" | "CAD" | "GBP" | "GHS";
 
 export interface NgxFinancialYear {
   year: number;
@@ -174,12 +180,20 @@ export function parseNgxProfileMeta(meta: unknown): NgxProfileFundamentals {
     : null;
 
   // Champs absents laissés undefined (NGN par défaut) : les lectures existantes restent inchangées.
-  const reportingCurrency: NgxReportingCurrency | undefined = f.reportingCurrency === "USD" ? "USD" : undefined;
+  const rcRaw = f.reportingCurrency;
+  const reportingCurrency: NgxReportingCurrency | undefined =
+    rcRaw === "USD" || rcRaw === "CAD" || rcRaw === "GBP" || rcRaw === "GHS" ? rcRaw : undefined;
+  const quoteFxRaw = record(f.quoteFx);
+  const quoteRate = positive(quoteFxRaw?.quotePerUnit);
+  const quoteFx =
+    quoteFxRaw && quoteRate != null
+      ? { quotePerUnit: quoteRate, asOf: str(quoteFxRaw.asOf), sourceUrl: safeUrl(quoteFxRaw.sourceUrl) }
+      : null;
   const fxRaw = record(f.fx);
   const fxRate = positive(fxRaw?.ngnPerUsd);
   const fx = fxRaw && fxRate != null ? { ngnPerUsd: fxRate, asOf: str(fxRaw.asOf), sourceUrl: safeUrl(fxRaw.sourceUrl) } : null;
   // GSE : titres émis de la liste officielle si les comptes revus n'en donnent pas.
-  return { sharesOutstanding: sharesOutstanding ?? listedIssuedShares(root), years, profile, reportingCurrency, fx: fx ?? undefined };
+  return { sharesOutstanding: sharesOutstanding ?? listedIssuedShares(root), years, profile, reportingCurrency, fx: fx ?? undefined, quoteFx: quoteFx ?? undefined };
 }
 
 /**
@@ -206,7 +220,36 @@ function positive(value: unknown): number | null {
  */
 export function ngnPerReportingUnit(meta: Pick<NgxProfileFundamentals, "reportingCurrency" | "fx">): number | null {
   if ((meta.reportingCurrency ?? "NGN") === "NGN") return 1;
+  if (meta.reportingCurrency !== "USD") return null;
   return meta.fx?.ngnPerUsd ?? null;
+}
+
+/**
+ * Multiplicateur devise des comptes → devise de cotation, pour les multiples rapportés au cours.
+ * NGX : comportement historique (1 en NGN, taux CBN en USD).
+ * GSE : 1 si les comptes sont en GH₵ (ou sans devise indiquée) ; sinon quoteFx.quotePerUnit
+ * (GH₵ par unité de la devise des comptes). Sans taux, null : les multiples restent N/D plutôt que
+ * de lire un dollar comme un cedi. Un taux en nairas n'est jamais utilisé pour la GSE.
+ */
+/** Devise de cotation de la place (registre) ; place absente = place historique en nairas. */
+function listingCurrencyOf(exchange?: string | null): string {
+  if (!exchange || !(exchange in MARKET_REGISTRY)) return "NGN";
+  return MARKET_REGISTRY[exchange as LiveMarketCode].currency.code;
+}
+
+/** Vrai si la place cote en cedis (GH₵). */
+export function listingInCedis(exchange?: string | null): boolean {
+  return listingCurrencyOf(exchange) === "GHS";
+}
+
+export function quotePerReportingUnit(
+  meta: Pick<NgxProfileFundamentals, "reportingCurrency" | "fx" | "quoteFx">,
+  exchange?: string | null,
+): number | null {
+  if (listingCurrencyOf(exchange) !== "GHS") return ngnPerReportingUnit(meta);
+  const rc = meta.reportingCurrency ?? "GHS";
+  if (rc === "GHS") return 1;
+  return meta.quoteFx?.quotePerUnit ?? null;
 }
 
 export interface RatioRowLike {
