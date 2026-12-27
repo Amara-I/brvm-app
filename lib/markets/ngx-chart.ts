@@ -60,6 +60,7 @@ export async function loadNgxChartPayload(
         source: prices[prices.length - 1]?.source ?? null,
         sources: [...new Set(prices.map((row) => row.source))],
         sharesOutstanding: parseNgxProfileMeta(company.profileMeta).sharesOutstanding?.value ?? null,
+        market,
       },
       query
     );
@@ -87,6 +88,7 @@ export async function loadNgxChartPayload(
       source: values[values.length - 1]?.source ?? null,
       sources: [...new Set(values.map((row) => row.source))],
       sharesOutstanding: null,
+      market,
     },
     query
   );

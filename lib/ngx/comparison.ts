@@ -1,3 +1,4 @@
+import { MARKET_REGISTRY } from "@/lib/markets/registry";
 /**
  * Pairs et jeu de données « Projection / Comparaison » pour une fiche NGX.
  * Aucune lecture base ici : les cours annuels et les métriques sont fournis
@@ -15,6 +16,13 @@ import { cleanNgxName, ngxSectorGroup, type NgxSectorGroup } from "@/lib/ngx/sec
 import { computeCompanyMetrics, type CompanyInput, type CompanyMetrics, type DividendRowLike } from "@/lib/ngx/sheet-model";
 
 export const NGX_FLAG = "🇳🇬";
+
+/** Pays affiché pour une place secondaire (NGX par défaut, comportement historique). */
+export function comparisonCountry(exchange: string | null | undefined): { country: string; flag: string } {
+  const code = String(exchange ?? "NGX").toUpperCase();
+  if (code === "GSE") return { country: "Ghana", flag: MARKET_REGISTRY.GSE.flag };
+  return { country: "Nigeria", flag: NGX_FLAG };
+}
 export const NGX_DEFAULT_COLOR = "#D4A843";
 /** Même plafond que la comparaison BRVM. */
 export const NGX_COMPARISON_MAX_SELECTED = 3;
@@ -151,8 +159,9 @@ export function toNgxComparisonCompany(args: {
   return {
     ticker: company.ticker,
     name: cleanNgxName(company.name),
-    country: "Nigeria",
-    countryFlag: NGX_FLAG,
+    // Pays et drapeau de la place de la société (la GSE affichait « Nigeria » et 🇳🇬).
+    country: comparisonCountry(company.exchange).country,
+    countryFlag: comparisonCountry(company.exchange).flag,
     // Groupe sectoriel (pas le libellé officiel) : la comparaison BRVM filtre sur `sector`,
     // et les banques ne doivent pas être mêlées aux assureurs.
     sector: group,
