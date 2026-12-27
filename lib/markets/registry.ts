@@ -337,6 +337,7 @@ export const MARKET_REGISTRY = {
       news: true,
       documents: true,
       excelExport: true,
+      simulation: true,
     },
     dataSources: { official: "NGX_OFFICIEL", documentHosts: ["doclib.ngxgroup.com", "www.mtn.ng"], crawlDelaySeconds: 3 },
     // NGX créait déjà ses fiches (run-ngx-ingest) : plafond large, comportement inchangé.
@@ -399,6 +400,7 @@ export const MARKET_REGISTRY = {
       news: true,
       documents: true,
       excelExport: true,
+      simulation: true,
     },
     dataSources: { official: "GSE_OFFICIEL", documentHosts: ["gse.com.gh", "www.gse.com.gh"], crawlDelaySeconds: 2 },
     listingWatch: {

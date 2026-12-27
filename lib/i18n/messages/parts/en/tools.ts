@@ -35,10 +35,10 @@ export const tools = {
   position: {
     metaTitle: "Position size — OuestBourse",
     metaDescription:
-      "Calculate a BRVM share quantity from your capital, an acceptable loss rate and a stop. Free educational tool.",
+      "Calculate a BRVM, NGX or GSE share quantity from your capital, an acceptable loss rate and a stop. Free educational tool.",
     kicker: "Tool · free",
     title: "Position size",
-    lead: "Size a BRVM position: capital, acceptable loss rate, entry price and stop. Quantity = (capital × rate %) / (entry − stop). Not investment advice.",
+    lead: "Size a BRVM, NGX or GSE position (in the market currency): capital, acceptable loss rate, entry price and stop. Quantity = (capital × rate %) / (entry − stop). Not investment advice.",
     exampleTitle: "Worked example — SOGB CI (SOGC)",
     exampleBody:
       "Capital 1,000,000 FCFA, risk 5%, entry 8,400 FCFA, stop 7,560 FCFA → {shares}, maximum accepted loss 50,000 FCFA. Tutorial figures, not a live price.",
@@ -88,6 +88,7 @@ export const tools = {
         "The risk per share is too high for this capital: the recommended quantity would be less than 1 share.",
     },
   },
+  marketPicker: "Market and currency",
   simulation: {
     metaTitle: "Simulation — OuestBourse",
     metaDescription: "Simulate how an investment evolves over time: capital, contributions and return scenarios.",

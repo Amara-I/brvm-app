@@ -28,9 +28,11 @@ import { usePortfolioType } from "@/lib/portfolio-types/use-portfolio-type";
 import PortfolioTypeSelector from "@/components/portfolio-types/PortfolioTypeSelector";
 import Link from "next/link";
 import styles from "./InvestmentSimulator.module.css";
+import MarketCurrencyPicker from "@/components/outils/MarketCurrencyPicker";
+import { LIVE_MARKET_CODES, MARKET_REGISTRY, type LiveMarketCode } from "@/lib/markets/registry";
 
-function fmtMoney(n: number, format: ReturnType<typeof useI18n>["format"]): string {
-  return format.fcfa(n);
+function fmtMoney(n: number, format: ReturnType<typeof useI18n>["format"], currency = "XOF"): string {
+  return currency === "XOF" ? format.fcfa(n) : format.money(n, currency);
 }
 
 function parseAmount(raw: string): number {
@@ -47,8 +49,13 @@ const FREQ_VALUES: ContributionFrequency[] = ["mensuel", "trimestriel", "annuel"
 
 export default function InvestmentSimulator({
   preferredPortfolioType = null,
+  markets = LIVE_MARKET_CODES,
+  initialMarket = "BRVM",
 }: {
   preferredPortfolioType?: PortfolioTypeId | null;
+  /** Places proposées (registre : simulation ouverte). */
+  markets?: readonly LiveMarketCode[];
+  initialMarket?: LiveMarketCode;
 }) {
   const { t, format, locale } = useI18n();
   const { type, setType, profileDefault, isOverride, resetToProfile } =
@@ -70,6 +77,15 @@ export default function InvestmentSimulator({
   const [rate, setRate] = usePersistedState("ouestbourse:sim:rate", "8");
   const [fees, setFees] = usePersistedState("ouestbourse:sim:fees", "0.5");
   const [spread, setSpread] = useState("3");
+  const [storedMarket, setMarket] = usePersistedState<string>("ouestbourse:sim:market", initialMarket);
+  const market: LiveMarketCode = (markets as readonly string[]).includes(storedMarket)
+    ? (storedMarket as LiveMarketCode)
+    : markets[0] ?? "BRVM";
+  const currency = MARKET_REGISTRY[market].currency;
+  const money = (n: number) => fmtMoney(n, format, currency.code);
+  // Libellés « (FCFA) » → devise de la place choisie ; BRVM inchangée.
+  const withCurrency = (label: string) =>
+    currency.code === "XOF" ? label : label.replace(/FCFA/g, currency.symbol);
 
   const scenarios = useMemo(() => {
     const input = {
@@ -98,6 +114,14 @@ export default function InvestmentSimulator({
 
   return (
     <div className={styles.wrap} data-align-left>
+      {markets.length > 1 ? (
+        <MarketCurrencyPicker
+          markets={markets}
+          value={market}
+          onChange={(next) => setMarket(next)}
+          label={t("tools.marketPicker")}
+        />
+      ) : null}
       <PortfolioTypeSelector
         value={type}
         onChange={setType}
@@ -151,7 +175,7 @@ export default function InvestmentSimulator({
           <h2 style={{ ...SECTION_TITLE, textAlign: "left", marginBottom: 14 }}>{t("tools.simulation.parameters")}</h2>
 
           <label className={styles.label}>
-            {t("tools.simulation.initial")}
+            {withCurrency(t("tools.simulation.initial"))}
             <input
               className={styles.input}
               inputMode="decimal"
@@ -161,7 +185,7 @@ export default function InvestmentSimulator({
           </label>
 
           <label className={styles.label}>
-            {t("tools.simulation.contribution")}
+            {withCurrency(t("tools.simulation.contribution"))}
             <input
               className={styles.input}
               inputMode="decimal"
@@ -239,11 +263,11 @@ export default function InvestmentSimulator({
           <div className={styles.kpis}>
             <div className={styles.kpi}>
               <span className={styles.kpiLabel}>{t("tools.simulation.final")}</span>
-              <span className={styles.kpiValue}>{fmtMoney(central.finalValue, format)}</span>
+              <span className={styles.kpiValue}>{money(central.finalValue)}</span>
             </div>
             <div className={styles.kpi}>
               <span className={styles.kpiLabel}>{t("tools.simulation.contributed")}</span>
-              <span className={styles.kpiValue}>{fmtMoney(central.totalContributed, format)}</span>
+              <span className={styles.kpiValue}>{money(central.totalContributed)}</span>
             </div>
             <div className={styles.kpi}>
               <span className={styles.kpiLabel}>{t("tools.simulation.gain")}</span>
@@ -252,7 +276,7 @@ export default function InvestmentSimulator({
                 style={{ color: central.totalGain >= 0 ? C.green : C.red }}
               >
                 {central.totalGain >= 0 ? "+" : ""}
-                {fmtMoney(central.totalGain, format)}
+                {money(central.totalGain)}
                 {central.gainPercent !== "N/D"
                   ? ` (${format.percent(central.gainPercent, percentDigits(central.gainPercent))})`
                   : ""}
@@ -261,13 +285,13 @@ export default function InvestmentSimulator({
             <div className={styles.kpi}>
               <span className={styles.kpiLabel}>{t("tools.simulation.optimistic")}</span>
               <span className={styles.kpiValue} style={{ color: C.green }}>
-                {fmtMoney(scenarios.optimistic.finalValue, format)}
+                {money(scenarios.optimistic.finalValue)}
               </span>
             </div>
             <div className={styles.kpi}>
               <span className={styles.kpiLabel}>{t("tools.simulation.pessimistic")}</span>
               <span className={styles.kpiValue} style={{ color: C.red }}>
-                {fmtMoney(scenarios.pessimistic.finalValue, format)}
+                {money(scenarios.pessimistic.finalValue)}
               </span>
             </div>
           </div>
@@ -298,7 +322,7 @@ export default function InvestmentSimulator({
                     fontSize: "0.78rem",
                   }}
                   formatter={(value, name) => [
-                    fmtMoney(Number(value), format),
+                    money(Number(value)),
                     name === "central"
                       ? t("tools.simulation.central")
                       : name === "optimistic"

@@ -7,6 +7,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import { C } from "@/lib/theme/colors";
 import { getPreferredPortfolioType } from "@/lib/auth/preferred-portfolio-type";
 import { getI18n } from "@/lib/i18n/get-i18n";
+import { liveMarketsWith } from "@/lib/markets/registry";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,10 @@ export default async function SimulationPage() {
           title={t("tools.simulation.title")}
           lead={t("tools.simulation.lead")}
         />
-        <InvestmentSimulator preferredPortfolioType={preferredPortfolioType} />
+        <InvestmentSimulator
+          preferredPortfolioType={preferredPortfolioType}
+          markets={liveMarketsWith("simulation")}
+        />
         <p style={{ marginTop: 18, fontSize: "0.86rem", color: C.textDim, lineHeight: 1.5 }}>
           {t("tools.simulation.cross")}{" "}
           <Link href="/outils/taille-position" style={{ color: C.gold, fontWeight: 700 }}>

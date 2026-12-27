@@ -35,10 +35,10 @@ export const tools = {
   position: {
     metaTitle: "Taille de position — OuestBourse",
     metaDescription:
-      "Calculez la quantité d’actions BRVM selon votre capital, un taux de perte acceptable et un stop. Outil pédagogique gratuit.",
+      "Calculez la quantité d’actions BRVM, NGX ou GSE selon votre capital, un taux de perte acceptable et un stop. Outil pédagogique gratuit.",
     kicker: "Outil · gratuit",
     title: "Taille de position",
-    lead: "Dimensionnez une position BRVM : capital, taux de perte acceptable, prix d’entrée et stop. La quantité = (capital × taux %) / (entrée − stop). Pas un conseil d’investissement.",
+    lead: "Dimensionnez une position BRVM, NGX ou GSE (dans la devise de la place) : capital, taux de perte acceptable, prix d’entrée et stop. La quantité = (capital × taux %) / (entrée − stop). Pas un conseil d’investissement.",
     exampleTitle: "Exemple travaillé — SOGB CI (SOGC)",
     exampleBody:
       "Capital 1\u00a0000\u00a0000 FCFA, risque 5\u00a0%, entrée 8\u00a0400 FCFA, stop 7\u00a0560 FCFA → {shares}, perte max acceptée 50\u00a0000 FCFA. Chiffres pédagogiques du tutoriel, pas un cours live.",
@@ -89,6 +89,7 @@ export const tools = {
         "Le risque par titre est trop élevé pour ce capital : la quantité recommandée serait inférieure à 1 action.",
     },
   },
+  marketPicker: "Place et devise",
   simulation: {
     metaTitle: "Simulation — OuestBourse",
     metaDescription:
